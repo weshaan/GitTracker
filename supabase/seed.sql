@@ -1,0 +1,9 @@
+-- No seed data for Milestone 1.
+-- Do not insert mock GitHub records.
+--
+-- After creating the administrator in Authentication > Users, allowlist them:
+--
+-- INSERT INTO public.admins (user_id, email)
+-- SELECT id, email
+-- FROM auth.users
+-- WHERE email = 'admin@example.com';

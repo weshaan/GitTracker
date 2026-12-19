@@ -1,0 +1,83 @@
+import { render, screen } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { GuestRoute } from "@/components/auth/GuestRoute"
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute"
+import type { AuthContextValue } from "@/types/auth"
+
+const useAuthMock = vi.fn<() => AuthContextValue>()
+
+vi.mock("@/hooks/auth-context", () => ({
+  useAuth: () => useAuthMock(),
+}))
+
+function renderRoutes(initialPath: string) {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <Routes>
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<div>Login screen</div>} />
+        </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<div>Dashboard screen</div>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+function authValue(
+  overrides: Partial<AuthContextValue> = {},
+): AuthContextValue {
+  return {
+    status: "unauthenticated",
+    session: null,
+    user: null,
+    isAdmin: false,
+    error: null,
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+    ...overrides,
+  }
+}
+
+describe("route protection", () => {
+  beforeEach(() => {
+    useAuthMock.mockReset()
+  })
+
+  it("redirects unauthenticated users away from the dashboard", () => {
+    useAuthMock.mockReturnValue(authValue())
+    renderRoutes("/")
+    expect(screen.getByText("Login screen")).toBeInTheDocument()
+  })
+
+  it("allows authenticated administrators to open the dashboard", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        isAdmin: true,
+      }),
+    )
+    renderRoutes("/")
+    expect(screen.getByText("Dashboard screen")).toBeInTheDocument()
+  })
+
+  it("redirects authenticated administrators away from the login page", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        isAdmin: true,
+      }),
+    )
+    renderRoutes("/login")
+    expect(screen.getByText("Dashboard screen")).toBeInTheDocument()
+  })
+
+  it("shows a loading state while the session is being restored", () => {
+    useAuthMock.mockReturnValue(authValue({ status: "loading" }))
+    renderRoutes("/")
+    expect(screen.getByText("Checking session")).toBeInTheDocument()
+  })
+})
