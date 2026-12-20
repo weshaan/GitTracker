@@ -1,0 +1,133 @@
+export type Cohort = {
+  id: string
+  name: string
+  start_date: string
+  end_date: string | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type Student = {
+  id: string
+  cohort_id: string
+  github_username: string
+  github_user_id: number | null
+  github_name: string | null
+  avatar_url: string | null
+  profile_url: string | null
+  is_active: boolean
+  enrolled_at: string
+  created_at: string
+  updated_at: string
+}
+
+export type Repository = {
+  id: string
+  github_repo_id: number
+  owner: string
+  name: string
+  full_name: string
+  html_url: string
+  description: string | null
+}
+
+export type PullRequest = {
+  id: string
+  github_pr_id: number
+  student_id: string | null
+  repository_id: string
+  number: number
+  title: string
+  state: "open" | "closed"
+  is_merged: boolean
+  is_draft: boolean
+  created_at_github: string
+  updated_at_github: string
+  closed_at: string | null
+  merged_at: string | null
+  html_url: string
+  repositories?: Pick<Repository, "full_name" | "html_url"> | null
+}
+
+export type Issue = {
+  id: string
+  github_issue_id: number
+  student_id: string
+  repository_id: string
+  number: number
+  title: string
+  state: "open" | "closed"
+  created_at_github: string
+  closed_at: string | null
+  html_url: string
+  repositories?: Pick<Repository, "full_name" | "html_url"> | null
+}
+
+export type Commit = {
+  id: string
+  github_sha: string
+  student_id: string
+  repository_id: string
+  message: string
+  authored_at: string
+  html_url: string
+  repositories?: Pick<Repository, "full_name" | "html_url"> | null
+}
+
+export type Review = {
+  id: string
+  github_review_id: number
+  pull_request_id: string
+  reviewer_student_id: string | null
+  state: string
+  submitted_at: string | null
+  html_url: string | null
+  pull_requests?: {
+    title: string
+    html_url: string
+    student_id: string | null
+    repository_id?: string
+    repositories?: Pick<Repository, "full_name" | "html_url"> | null
+  } | null
+}
+
+export type DailySnapshot = {
+  id: string
+  student_id: string
+  date: string
+  prs_created: number
+  prs_merged: number
+  prs_closed: number
+  issues_created: number
+  issues_closed: number
+  commits: number
+  reviews_given: number
+  reviews_received: number
+  total_activity: number
+}
+
+export type SyncRun = {
+  id: string
+  started_at: string
+  completed_at: string | null
+  status: string
+  total_students: number
+  successful_students: number
+  failed_students: number
+  error_summary: unknown
+}
+
+export type StudentSyncState = {
+  student_id: string
+  last_synced_at: string | null
+  last_successful_sync_at: string | null
+  status: "idle" | "syncing" | "success" | "failed"
+  error_message: string | null
+  retry_count: number
+}
+
+export type StudentWithRelations = Student & {
+  cohorts: Pick<Cohort, "id" | "name" | "is_active"> | null
+  student_sync_states: StudentSyncState | StudentSyncState[] | null
+}

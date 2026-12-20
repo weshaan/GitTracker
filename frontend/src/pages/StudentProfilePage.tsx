@@ -1,0 +1,560 @@
+import { useState } from "react"
+import { Link, useParams } from "react-router-dom"
+
+import { ActiveBadge } from "@/components/dashboard/StatusBadge"
+import { TrendCharts } from "@/components/dashboard/TrendCharts"
+import { DashboardFilters } from "@/components/filters/DashboardFilters"
+import { FilterSelect } from "@/components/filters/FilterSelect"
+import { EmptyState } from "@/components/layout/EmptyState"
+import { ErrorState } from "@/components/layout/ErrorState"
+import { LoadingBlock } from "@/components/layout/LoadingBlock"
+import { PageHeader } from "@/components/layout/PageHeader"
+import { PaginationBar } from "@/components/layout/PaginationBar"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useFilters } from "@/hooks/filter-context"
+import { useAsync } from "@/hooks/useAsync"
+import { aggregateSnapshotsByDate } from "@/lib/charts"
+import { downloadCsv } from "@/lib/csv"
+import { formatUtcDate, formatUtcDateTime } from "@/lib/dates"
+import { classifyPullRequest, sumSnapshots } from "@/lib/metrics"
+import {
+  commitHistoryCsv,
+  issueHistoryCsv,
+  pullRequestHistoryCsv,
+  reviewHistoryCsv,
+  studentReportCsv,
+} from "@/lib/reports"
+import { studentDisplayName, unwrapSyncState } from "@/lib/students"
+import { listCohorts } from "@/services/cohorts"
+import {
+  listAllIssues,
+  listAllPullRequests,
+  listCommits,
+  listContributedRepositories,
+  listIssues,
+  listPullRequests,
+  listReviewsGiven,
+  listReviewsReceived,
+  listStudentPullRequestStates,
+} from "@/services/contributions"
+import { listRepositories } from "@/services/repositories"
+import { listSnapshots } from "@/services/snapshots"
+import { getStudent, listStudents } from "@/services/students"
+
+const PAGE_SIZE = 10
+
+export function StudentProfilePage() {
+  const { studentId } = useParams()
+  const { filters } = useFilters()
+  const [prFilter, setPrFilter] = useState<"all" | "open" | "merged" | "closed">("all")
+  const [prPage, setPrPage] = useState(1)
+  const [issuePage, setIssuePage] = useState(1)
+  const [commitPage, setCommitPage] = useState(1)
+  const [reviewPage, setReviewPage] = useState(1)
+
+  const state = useAsync(async () => {
+    if (!studentId) {
+      throw new Error("Student not found.")
+    }
+    const student = await getStudent(studentId)
+    if (!student) {
+      throw new Error("Student not found.")
+    }
+    const range = filters.dateRange
+    const [
+      cohorts,
+      students,
+      repositories,
+      snapshots,
+      pullRequests,
+      issues,
+      commits,
+      reviewsGiven,
+      reviewsReceived,
+      allPullRequests,
+      contributed,
+    ] = await Promise.all([
+      listCohorts(),
+      listStudents(),
+      listRepositories(),
+      listSnapshots({ range, studentIds: [student.id] }),
+      listPullRequests({
+        studentIds: [student.id],
+        repositoryId: filters.repositoryId,
+        range,
+        page: 1,
+        pageSize: 1000,
+      }),
+      listIssues({
+        studentIds: [student.id],
+        repositoryId: filters.repositoryId,
+        range,
+        page: issuePage,
+        pageSize: PAGE_SIZE,
+      }),
+      listCommits({
+        studentIds: [student.id],
+        repositoryId: filters.repositoryId,
+        range,
+        page: commitPage,
+        pageSize: PAGE_SIZE,
+      }),
+      listReviewsGiven({
+        studentIds: [student.id],
+        repositoryId: filters.repositoryId,
+        range,
+        page: reviewPage,
+        pageSize: PAGE_SIZE,
+      }),
+      listReviewsReceived(student.id, range),
+      listStudentPullRequestStates(student.id),
+      listContributedRepositories(student.id),
+    ])
+
+    return {
+      student,
+      cohorts,
+      students,
+      repositories,
+      snapshots,
+      pullRequests: pullRequests.rows,
+      issues,
+      commits,
+      reviewsGiven,
+      reviewsReceived,
+      allPullRequests,
+      contributed,
+    }
+  }, `${studentId}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${issuePage}-${commitPage}-${reviewPage}`)
+
+  if (state.status === "loading") {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Student profile" description="Loading contribution history." />
+        <LoadingBlock rows={8} />
+      </div>
+    )
+  }
+
+  if (state.status === "error" || !state.data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Student profile" description="Detailed contribution history." />
+        <ErrorState
+          title={state.error === "Student not found." ? "Student not found" : "Unable to load data"}
+          message={state.error ?? "The student profile could not be loaded."}
+          onRetry={state.reload}
+        />
+        <Button asChild variant="outline">
+          <Link to="/students">Back to students</Link>
+        </Button>
+      </div>
+    )
+  }
+
+  const { student } = state.data
+  const syncState = unwrapSyncState(student.student_sync_states)
+  const synced = Boolean(syncState?.last_successful_sync_at)
+  const totals = sumSnapshots(state.data.snapshots)
+  const openPrs = state.data.allPullRequests.filter((row) => classifyPullRequest(row) === "open").length
+  const mergedPrs = state.data.allPullRequests.filter((row) => classifyPullRequest(row) === "merged").length
+  const closedPrs = state.data.allPullRequests.filter((row) => classifyPullRequest(row) === "closed").length
+  const filteredPrs = state.data.pullRequests.filter((row) =>
+    prFilter === "all" ? true : classifyPullRequest(row) === prFilter,
+  )
+  const pagedPrs = filteredPrs.slice((prPage - 1) * PAGE_SIZE, prPage * PAGE_SIZE)
+  const profileUrl = student.profile_url ?? `https://github.com/${student.github_username}`
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={studentDisplayName(student)}
+        description="Public GitHub contribution history for this enrolled student."
+        actions={
+          <Button
+            variant="outline"
+            onClick={() =>
+              downloadCsv(
+                `${student.github_username}-report.csv`,
+                studentReportCsv(student, state.data!.snapshots),
+              )
+            }
+          >
+            Export student report
+          </Button>
+        }
+      />
+
+      <DashboardFilters
+        cohorts={state.data.cohorts}
+        students={state.data.students}
+        repositories={state.data.repositories}
+        showStudent={false}
+        showType={false}
+      />
+
+      <Card>
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          {student.avatar_url ? (
+            <img src={student.avatar_url} alt="" className="size-16 rounded-full" />
+          ) : (
+            <div className="flex size-16 items-center justify-center rounded-full bg-muted text-lg">
+              {student.github_username.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-medium">{studentDisplayName(student)}</h3>
+              <ActiveBadge active={student.is_active} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              @{student.github_username} · {student.cohorts?.name ?? "No cohort"} · enrolled{" "}
+              {formatUtcDate(student.enrolled_at)}
+            </p>
+            <a href={profileUrl} target="_blank" rel="noreferrer" className="text-sm underline-offset-4 hover:underline">
+              GitHub profile
+            </a>
+            {!student.avatar_url || !student.github_name ? (
+              <p className="text-xs text-muted-foreground">
+                GitHub profile details are incomplete until synchronization validates this account.
+              </p>
+            ) : null}
+            {!synced ? (
+              <p className="text-xs text-muted-foreground">
+                {syncState?.status === "failed"
+                  ? `Synchronization failed: ${syncState.error_message ?? "unknown error"}`
+                  : "This student has not completed a successful GitHub sync. Missing contribution data is not treated as zero activity."}
+              </p>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {[
+          ["Total PRs", synced ? totals.prsCreated : "—"],
+          ["Merged PRs", synced ? totals.prsMerged : "—"],
+          ["Open PRs", synced ? openPrs : "—"],
+          ["Closed PRs", synced ? closedPrs : "—"],
+          ["Issues opened", synced ? totals.issuesCreated : "—"],
+          ["Issues closed", synced ? totals.issuesClosed : "—"],
+          ["Commits", synced ? totals.commits : "—"],
+          ["Reviews given", synced ? totals.reviewsGiven : "—"],
+          ["Reviews received", synced ? totals.reviewsReceived : "—"],
+        ].map(([label, value]) => (
+          <Card key={String(label)} size="sm">
+            <CardHeader>
+              <CardDescription>{label}</CardDescription>
+              <CardTitle className="text-xl tabular-nums">{value}</CardTitle>
+            </CardHeader>
+          </Card>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Range metrics come from daily snapshots. Open, merged, and closed PR counts are current stored states, with merged pull requests classified separately from ordinary closed pull requests. Current merged count: {synced ? mergedPrs : "—"}.
+      </p>
+
+      {synced && state.data.snapshots.length === 0 ? (
+        <EmptyState
+          title="No contributions found"
+          description="No snapshot activity exists for this student in the selected date range."
+        />
+      ) : (
+        <TrendCharts data={aggregateSnapshotsByDate(state.data.snapshots, filters.dateRange)} />
+      )}
+
+      <Tabs defaultValue="prs">
+        <TabsList>
+          <TabsTrigger value="prs">Pull requests</TabsTrigger>
+          <TabsTrigger value="issues">Issues</TabsTrigger>
+          <TabsTrigger value="commits">Commits</TabsTrigger>
+          <TabsTrigger value="reviews">Reviews</TabsTrigger>
+          <TabsTrigger value="repos">Repositories</TabsTrigger>
+        </TabsList>
+        <TabsContent value="prs" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <FilterSelect
+              label="PR state"
+              value={prFilter}
+              onChange={(value) => {
+                setPrFilter(value as typeof prFilter)
+                setPrPage(1)
+              }}
+              options={[
+                { value: "all", label: "All" },
+                { value: "open", label: "Open" },
+                { value: "merged", label: "Merged" },
+                { value: "closed", label: "Closed" },
+              ]}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void listAllPullRequests({
+                  studentIds: [student.id],
+                  repositoryId: filters.repositoryId,
+                  range: filters.dateRange,
+                }).then((rows) =>
+                  downloadCsv(`${student.github_username}-pull-requests.csv`, pullRequestHistoryCsv(rows, [student])),
+                )
+              }}
+            >
+              Export PRs
+            </Button>
+          </div>
+          {filteredPrs.length === 0 ? (
+            <EmptyState title="No contributions found" description="No pull requests match the current filters." />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Repository</TableHead>
+                    <TableHead>State</TableHead>
+                    <TableHead>Merged</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Updated</TableHead>
+                    <TableHead>GitHub</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pagedPrs.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="max-w-xs truncate">{row.title}</TableCell>
+                      <TableCell>{row.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell>{classifyPullRequest(row)}</TableCell>
+                      <TableCell>{row.is_merged ? "Yes" : "No"}</TableCell>
+                      <TableCell>{formatUtcDateTime(row.created_at_github)}</TableCell>
+                      <TableCell>{formatUtcDateTime(row.updated_at_github)}</TableCell>
+                      <TableCell>
+                        <a href={row.html_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                          Open
+                        </a>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationBar page={prPage} pageSize={PAGE_SIZE} total={filteredPrs.length} onPageChange={setPrPage} />
+            </>
+          )}
+        </TabsContent>
+        <TabsContent value="issues" className="space-y-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void listAllIssues({
+                studentIds: [student.id],
+                repositoryId: filters.repositoryId,
+                range: filters.dateRange,
+              }).then((rows) =>
+                downloadCsv(`${student.github_username}-issues.csv`, issueHistoryCsv(rows, [student])),
+              )
+            }}
+          >
+            Export issues
+          </Button>
+          {state.data.issues.rows.length === 0 ? (
+            <EmptyState title="No contributions found" description="No issues match the current filters." />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Repository</TableHead>
+                    <TableHead>State</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Closed</TableHead>
+                    <TableHead>GitHub</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {state.data.issues.rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="max-w-xs truncate">{row.title}</TableCell>
+                      <TableCell>{row.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell>{row.state}</TableCell>
+                      <TableCell>{formatUtcDateTime(row.created_at_github)}</TableCell>
+                      <TableCell>{formatUtcDateTime(row.closed_at)}</TableCell>
+                      <TableCell>
+                        <a href={row.html_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                          Open
+                        </a>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationBar
+                page={issuePage}
+                pageSize={PAGE_SIZE}
+                total={state.data.issues.total}
+                onPageChange={setIssuePage}
+              />
+            </>
+          )}
+        </TabsContent>
+        <TabsContent value="commits" className="space-y-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadCsv(`${student.github_username}-commits.csv`, commitHistoryCsv(state.data!.commits.rows))
+            }
+          >
+            Export visible commits
+          </Button>
+          {state.data.commits.rows.length === 0 ? (
+            <EmptyState title="No contributions found" description="No commits match the current filters." />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Message</TableHead>
+                    <TableHead>Repository</TableHead>
+                    <TableHead>SHA</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>GitHub</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {state.data.commits.rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="max-w-xs truncate">{row.message.split("\n")[0]}</TableCell>
+                      <TableCell>{row.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell className="font-mono text-xs">{row.github_sha.slice(0, 7)}</TableCell>
+                      <TableCell>{formatUtcDateTime(row.authored_at)}</TableCell>
+                      <TableCell>
+                        <a href={row.html_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                          Open
+                        </a>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationBar
+                page={commitPage}
+                pageSize={PAGE_SIZE}
+                total={state.data.commits.total}
+                onPageChange={setCommitPage}
+              />
+            </>
+          )}
+        </TabsContent>
+        <TabsContent value="reviews" className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Reviews given: {synced ? totals.reviewsGiven : "—"} in range. Reviews received: {state.data.reviewsReceived.length} stored reviews on this student's pull requests, excluding self-reviews.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadCsv(`${student.github_username}-reviews.csv`, reviewHistoryCsv(state.data!.reviewsGiven.rows))
+            }
+          >
+            Export visible reviews
+          </Button>
+          {state.data.reviewsGiven.rows.length === 0 ? (
+            <EmptyState title="No contributions found" description="No reviews given match the current filters." />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Associated PR</TableHead>
+                    <TableHead>Repository</TableHead>
+                    <TableHead>Review state</TableHead>
+                    <TableHead>Submitted</TableHead>
+                    <TableHead>GitHub</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {state.data.reviewsGiven.rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="max-w-xs truncate">{row.pull_requests?.title ?? "—"}</TableCell>
+                      <TableCell>{row.pull_requests?.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell>{row.state}</TableCell>
+                      <TableCell>{formatUtcDateTime(row.submitted_at)}</TableCell>
+                      <TableCell>
+                        {row.html_url || row.pull_requests?.html_url ? (
+                          <a
+                            href={row.html_url ?? row.pull_requests?.html_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline-offset-4 hover:underline"
+                          >
+                            Open
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationBar
+                page={reviewPage}
+                pageSize={PAGE_SIZE}
+                total={state.data.reviewsGiven.total}
+                onPageChange={setReviewPage}
+              />
+            </>
+          )}
+        </TabsContent>
+        <TabsContent value="repos">
+          {state.data.contributed.length === 0 ? (
+            <EmptyState
+              title="No contributions found"
+              description="No repositories are stored for this student's public contributions."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Repository</TableHead>
+                  <TableHead>Owner</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>GitHub</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {state.data.contributed.map((repository) => (
+                  <TableRow key={repository.id}>
+                    <TableCell>{repository.full_name}</TableCell>
+                    <TableCell>{repository.owner}</TableCell>
+                    <TableCell className="max-w-sm truncate">{repository.description ?? "—"}</TableCell>
+                    <TableCell>
+                      <a href={repository.html_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+                        Open
+                      </a>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <p className="mt-3 text-xs text-muted-foreground">
+            These repositories are places the student contributed. Contribution does not imply ownership.
+          </p>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

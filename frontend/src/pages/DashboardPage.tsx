@@ -1,52 +1,520 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { useAuth } from "@/hooks/auth-context"
+import { useMemo, useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
 
-const placeholderCards = [
-  {
-    title: "Students",
-    description: "Enrollment and GitHub identity tracking will appear here.",
-  },
-  {
-    title: "Contributions",
-    description: "Pull requests, issues, commits, and reviews will appear here.",
-  },
-  {
-    title: "Sync status",
-    description: "GitHub synchronization health will appear here.",
-  },
-]
+import { ActivityTypeBadge } from "@/components/dashboard/ActivityTypeBadge"
+import { MetricCards } from "@/components/dashboard/MetricCards"
+import { StatusBadge } from "@/components/dashboard/StatusBadge"
+import { TrendCharts } from "@/components/dashboard/TrendCharts"
+import { DashboardFilters } from "@/components/filters/DashboardFilters"
+import { FilterSelect } from "@/components/filters/FilterSelect"
+import { EmptyState } from "@/components/layout/EmptyState"
+import { ErrorState } from "@/components/layout/ErrorState"
+import { LoadingBlock } from "@/components/layout/LoadingBlock"
+import { PageHeader } from "@/components/layout/PageHeader"
+import { PaginationBar } from "@/components/layout/PaginationBar"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { useFilters } from "@/hooks/filter-context"
+import { useAsync } from "@/hooks/useAsync"
+import { aggregateSnapshotsByDate } from "@/lib/charts"
+import { downloadCsv } from "@/lib/csv"
+import { formatUtcDate, formatUtcDateTime, previousRange } from "@/lib/dates"
+import { CONTRIBUTION_STATUS_HELP, comparisonHint, sumSnapshots } from "@/lib/metrics"
+import { paginate } from "@/lib/pagination"
+import { studentSummaryCsv } from "@/lib/reports"
+import { totalsFromRecords, trendsFromRecords } from "@/lib/repository-metrics"
+import { scopedStudents } from "@/lib/scope"
+import {
+  buildStudentActivityRows,
+  filterStudentRows,
+  metricDisplay,
+  sortStudentRows,
+  studentDisplayName,
+  type StudentSortKey,
+} from "@/lib/students"
+import { listRecentActivity } from "@/services/activity"
+import { listCohorts } from "@/services/cohorts"
+import { listRepositoryScopedRecords } from "@/services/contributions"
+import { listRepositories } from "@/services/repositories"
+import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
+import { listStudents } from "@/services/students"
+import { getLatestSyncRun } from "@/services/sync"
+
+const PAGE_SIZE = 10
 
 export function DashboardPage() {
-  const { user } = useAuth()
+  const navigate = useNavigate()
+  const { filters } = useFilters()
+  const [search, setSearch] = useState("")
+  const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all")
+  const [activityFilter, setActivityFilter] = useState<"all" | "unsynced" | "sync_failed" | "none" | "low" | "moderate" | "high">("all")
+  const [sortKey, setSortKey] = useState<StudentSortKey>("prs")
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
+  const [studentPage, setStudentPage] = useState(1)
+  const [activityPage, setActivityPage] = useState(1)
+
+  const queryKey = JSON.stringify(filters)
+  const state = useAsync(async () => {
+    const [cohorts, students, repositories, latestSync] = await Promise.all([
+      listCohorts(),
+      listStudents(),
+      listRepositories(),
+      getLatestSyncRun(),
+    ])
+    const scoped = scopedStudents(students, filters)
+    const studentIds = scoped.map((student) => student.id)
+    const previous = previousRange(filters.dateRange)
+
+    if (filters.repositoryId !== "all") {
+      const currentRecords = await listRepositoryScopedRecords({
+        studentIds,
+        repositoryId: filters.repositoryId,
+        range: filters.dateRange,
+      })
+      const previousRecords = previous
+        ? await listRepositoryScopedRecords({
+            studentIds,
+            repositoryId: filters.repositoryId,
+            range: previous,
+          })
+        : null
+      const activity = await listRecentActivity({
+        students: scoped,
+        range: filters.dateRange,
+        repositoryId: filters.repositoryId,
+        contributionType: filters.contributionType,
+      })
+      return {
+        cohorts,
+        students,
+        repositories,
+        latestSync,
+        scoped,
+        snapshots: [],
+        previousSnapshots: [],
+        lifetimeSnapshots: await listLifetimeActivitySnapshots(studentIds),
+        totals: totalsFromRecords(currentRecords),
+        previousTotals: previousRecords ? totalsFromRecords(previousRecords) : null,
+        previousHasData: Boolean(previousRecords && (
+          previousRecords.pullRequests.length +
+          previousRecords.issues.length +
+          previousRecords.commits.length +
+          previousRecords.reviews.length
+        ) > 0),
+        trends: trendsFromRecords(currentRecords, filters.dateRange),
+        activity,
+        repositoryScoped: true,
+      }
+    }
+
+    const [snapshots, previousSnapshots, lifetimeSnapshots, activity] = await Promise.all([
+      listSnapshots({ range: filters.dateRange, studentIds }),
+      previous ? listSnapshots({ range: previous, studentIds }) : Promise.resolve([]),
+      listLifetimeActivitySnapshots(studentIds),
+      listRecentActivity({
+        students: scoped,
+        range: filters.dateRange,
+        repositoryId: "all",
+        contributionType: filters.contributionType,
+      }),
+    ])
+
+    return {
+      cohorts,
+      students,
+      repositories,
+      latestSync,
+      scoped,
+      snapshots,
+      previousSnapshots,
+      lifetimeSnapshots,
+      totals: sumSnapshots(snapshots),
+      previousTotals: previous ? sumSnapshots(previousSnapshots) : null,
+      previousHasData: previousSnapshots.length > 0,
+      trends: aggregateSnapshotsByDate(snapshots, filters.dateRange),
+      activity,
+      repositoryScoped: false,
+    }
+  }, queryKey)
+
+  const rows = useMemo(() => {
+    if (!state.data) {
+      return []
+    }
+    const built = buildStudentActivityRows(
+      state.data.scoped,
+      state.data.snapshots,
+      state.data.lifetimeSnapshots,
+    )
+    return sortStudentRows(
+      filterStudentRows(built, {
+        search,
+        cohortId: "all",
+        active: activeFilter,
+        activity: activityFilter,
+      }),
+      sortKey,
+      sortDirection,
+    )
+  }, [state.data, search, activeFilter, activityFilter, sortKey, sortDirection])
+
+  if (state.status === "loading") {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Dashboard" description="Loading contribution analytics from Supabase." />
+        <LoadingBlock rows={8} />
+      </div>
+    )
+  }
+
+  if (state.status === "error" || !state.data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Dashboard" description="Monitor enrolled students and public GitHub activity." />
+        <ErrorState message={state.error ?? "The dashboard query failed."} onRetry={state.reload} />
+      </div>
+    )
+  }
+
+  const { data } = state
+  const unsyncedCount = data.scoped.filter(
+    (student) => !student.student_sync_states || !(Array.isArray(student.student_sync_states)
+      ? student.student_sync_states[0]?.last_successful_sync_at
+      : student.student_sync_states.last_successful_sync_at),
+  ).length
+  const activeContributors = data.repositoryScoped
+    ? "—"
+    : String(
+        data.scoped.filter((student) =>
+          data.snapshots.some((snapshot) => snapshot.student_id === student.id && snapshot.total_activity > 0),
+        ).length,
+      )
+
+  const previous = data.previousTotals
+  const metrics = [
+    {
+      label: "Total enrolled students",
+      value: String(data.scoped.length),
+      hint: `${data.students.length} enrolled overall`,
+    },
+    {
+      label: "Active contributors",
+      value: activeContributors,
+      hint: data.repositoryScoped
+        ? "Contributor counts use daily snapshots and are hidden while a repository filter is applied."
+        : "Students with snapshot activity in the selected UTC range.",
+    },
+    {
+      label: "Total pull requests",
+      value: String(data.totals.prsCreated),
+      hint: comparisonHint(data.totals.prsCreated, previous?.prsCreated ?? null, data.previousHasData),
+    },
+    {
+      label: "Merged pull requests",
+      value: String(data.totals.prsMerged),
+      hint: comparisonHint(data.totals.prsMerged, previous?.prsMerged ?? null, data.previousHasData),
+    },
+    {
+      label: "Total issues",
+      value: String(data.totals.issuesCreated),
+      hint: comparisonHint(data.totals.issuesCreated, previous?.issuesCreated ?? null, data.previousHasData),
+    },
+    {
+      label: "Total commits",
+      value: String(data.totals.commits),
+      hint: comparisonHint(data.totals.commits, previous?.commits ?? null, data.previousHasData),
+    },
+    {
+      label: "Total reviews",
+      value: String(data.totals.reviewsGiven),
+      hint: comparisonHint(data.totals.reviewsGiven, previous?.reviewsGiven ?? null, data.previousHasData),
+    },
+  ]
+
+  const pagedStudents = paginate(rows, studentPage, PAGE_SIZE)
+  const pagedActivity = paginate(data.activity, activityPage, PAGE_SIZE)
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight">Dashboard</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Welcome{user?.email ? `, ${user.email}` : ""}. This milestone provides
-          the authenticated admin shell. Contribution data is not collected yet.
-        </p>
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {placeholderCards.map((card) => (
-          <Card key={card.title}>
-            <CardHeader>
-              <CardTitle>{card.title}</CardTitle>
-              <CardDescription>{card.description}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">No data yet.</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <PageHeader
+        title="Dashboard"
+        description="Monitor publicly observable GitHub contributions for enrolled students. Metrics use UTC daily snapshots unless a repository filter requires record-level queries."
+        actions={
+          <Button
+            variant="outline"
+            onClick={() => downloadCsv("student-contribution-summaries.csv", studentSummaryCsv(rows))}
+          >
+            Export student summaries
+          </Button>
+        }
+      />
+
+      <DashboardFilters
+        cohorts={data.cohorts}
+        students={data.students}
+        repositories={data.repositories}
+      />
+
+      {data.students.length === 0 ? (
+        <EmptyState
+          title="No students enrolled"
+          description="Add students before contribution analytics can be calculated."
+          actionLabel="Manage students"
+          onAction={() => navigate("/students")}
+        />
+      ) : null}
+
+      {filters.cohortId !== "all" && data.scoped.length === 0 ? (
+        <EmptyState
+          title="No students in this cohort"
+          description="The selected cohort has no enrolled students, or the student filter excluded everyone."
+        />
+      ) : null}
+
+      {unsyncedCount > 0 ? (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Synchronization coverage</CardTitle>
+            <CardDescription>
+              {unsyncedCount} student{unsyncedCount === 1 ? "" : "s"} in the current scope have not completed a successful GitHub sync. Missing data is shown as unsynchronized, not as zero activity.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : null}
+
+      <MetricCards items={metrics} />
+
+      {data.trends.every((point) => point.activity === 0) ? (
+        <EmptyState
+          title="No contributions found"
+          description="No snapshot or repository activity was found for the selected filters."
+        />
+      ) : (
+        <TrendCharts data={data.trends} />
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Student activity overview</CardTitle>
+          <CardDescription>{CONTRIBUTION_STATUS_HELP}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-3">
+            <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+              Search
+              <Input
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setStudentPage(1)
+                }}
+                placeholder="Name or GitHub username"
+              />
+            </label>
+            <FilterSelect
+              label="Enrollment"
+              value={activeFilter}
+              onChange={(value) => {
+                setActiveFilter(value as typeof activeFilter)
+                setStudentPage(1)
+              }}
+              options={[
+                { value: "all", label: "All students" },
+                { value: "active", label: "Active" },
+                { value: "inactive", label: "Inactive" },
+              ]}
+            />
+            <FilterSelect
+              label="Activity level"
+              value={activityFilter}
+              onChange={(value) => {
+                setActivityFilter(value as typeof activityFilter)
+                setStudentPage(1)
+              }}
+              options={[
+                { value: "all", label: "All levels" },
+                { value: "unsynced", label: "Not synchronized" },
+                { value: "sync_failed", label: "Sync failed" },
+                { value: "none", label: "No activity" },
+                { value: "low", label: "Low" },
+                { value: "moderate", label: "Moderate" },
+                { value: "high", label: "High" },
+              ]}
+            />
+            <FilterSelect
+              label="Sort by"
+              value={sortKey}
+              onChange={(value) => setSortKey(value as StudentSortKey)}
+              options={[
+                { value: "name", label: "Name" },
+                { value: "username", label: "Username" },
+                { value: "prs", label: "Total PRs" },
+                { value: "merged", label: "Merged PRs" },
+                { value: "issues", label: "Issues" },
+                { value: "commits", label: "Commits" },
+                { value: "reviews", label: "Reviews" },
+                { value: "lastActivity", label: "Last activity" },
+              ]}
+            />
+            <FilterSelect
+              label="Direction"
+              value={sortDirection}
+              onChange={(value) => setSortDirection(value as "asc" | "desc")}
+              options={[
+                { value: "desc", label: "Descending" },
+                { value: "asc", label: "Ascending" },
+              ]}
+            />
+          </div>
+
+          {rows.length === 0 ? (
+            <EmptyState
+              title="No matching students"
+              description="Adjust search or filters to see enrolled students."
+            />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Student</TableHead>
+                    <TableHead>GitHub username</TableHead>
+                    <TableHead>Total PRs</TableHead>
+                    <TableHead>Merged PRs</TableHead>
+                    <TableHead>Issues</TableHead>
+                    <TableHead>Commits</TableHead>
+                    <TableHead>Reviews given</TableHead>
+                    <TableHead>Last activity</TableHead>
+                    <TableHead>Contribution status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pagedStudents.map((row) => (
+                    <TableRow
+                      key={row.student.id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/students/${row.student.id}`)}
+                    >
+                      <TableCell>{studentDisplayName(row.student)}</TableCell>
+                      <TableCell>
+                        <Link
+                          to={`/students/${row.student.id}`}
+                          className="underline-offset-4 hover:underline"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {row.student.github_username}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{metricDisplay(row.synced, row.totals.prsCreated)}</TableCell>
+                      <TableCell>{metricDisplay(row.synced, row.totals.prsMerged)}</TableCell>
+                      <TableCell>{metricDisplay(row.synced, row.totals.issuesCreated)}</TableCell>
+                      <TableCell>{metricDisplay(row.synced, row.totals.commits)}</TableCell>
+                      <TableCell>{metricDisplay(row.synced, row.totals.reviewsGiven)}</TableCell>
+                      <TableCell>
+                        {row.synced ? formatUtcDate(row.lastActivity) : "Not synchronized"}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={row.status} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationBar
+                page={studentPage}
+                pageSize={PAGE_SIZE}
+                total={rows.length}
+                onPageChange={setStudentPage}
+              />
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Recent activity</CardTitle>
+          <CardDescription>
+            Latest pull requests, issues, commits, and reviews in the selected range.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {data.activity.length === 0 ? (
+            <EmptyState
+              title="No contributions found"
+              description="No recent contribution events match the current filters."
+            />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Student</TableHead>
+                    <TableHead>Activity type</TableHead>
+                    <TableHead>Repository</TableHead>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>GitHub</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pagedActivity.map((event) => (
+                    <TableRow key={event.id}>
+                      <TableCell>{event.studentName}</TableCell>
+                      <TableCell>
+                        <ActivityTypeBadge type={event.type} />
+                      </TableCell>
+                      <TableCell>{event.repository}</TableCell>
+                      <TableCell className="max-w-xs truncate">{event.title}</TableCell>
+                      <TableCell>{formatUtcDateTime(event.occurredAt)}</TableCell>
+                      <TableCell>
+                        {event.htmlUrl ? (
+                          <a
+                            href={event.htmlUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline-offset-4 hover:underline"
+                          >
+                            Open
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationBar
+                page={activityPage}
+                pageSize={PAGE_SIZE}
+                total={data.activity.length}
+                onPageChange={setActivityPage}
+              />
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>Latest synchronization</CardTitle>
+          <CardDescription>
+            {data.latestSync
+              ? `${data.latestSync.status} · started ${formatUtcDateTime(data.latestSync.started_at)} · ${data.latestSync.successful_students}/${data.latestSync.total_students} students succeeded`
+              : "No synchronization history is available yet."}
+          </CardDescription>
+        </CardHeader>
+      </Card>
     </div>
   )
 }

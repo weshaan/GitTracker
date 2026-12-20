@@ -6,9 +6,14 @@ import { ConfigErrorScreen } from "@/components/layout/ConfigErrorScreen"
 import { AuthProvider } from "@/hooks/AuthProvider"
 import { AppLayout } from "@/layouts/AppLayout"
 import { supabaseConfigError } from "@/lib/supabase"
+import { CohortDetailPage } from "@/pages/CohortDetailPage"
+import { CohortsPage } from "@/pages/CohortsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
+import { ReportsPage } from "@/pages/ReportsPage"
+import { StudentProfilePage } from "@/pages/StudentProfilePage"
+import { StudentsPage } from "@/pages/StudentsPage"
 
 export default function App() {
   if (supabaseConfigError) {
@@ -25,6 +30,11 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
               <Route path="/" element={<DashboardPage />} />
+              <Route path="/students" element={<StudentsPage />} />
+              <Route path="/students/:studentId" element={<StudentProfilePage />} />
+              <Route path="/cohorts" element={<CohortsPage />} />
+              <Route path="/cohorts/:cohortId" element={<CohortDetailPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
             </Route>
           </Route>
           <Route path="/signup" element={<Navigate to="/login" replace />} />

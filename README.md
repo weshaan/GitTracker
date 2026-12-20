@@ -2,7 +2,7 @@
 
 Admin-only application for tracking public GitHub contributions of enrolled students.
 
-This repository currently contains **Milestone 1** (foundation and database) and **Milestone 2** (GitHub integration engine). Dashboard analytics and scheduled automation are intentionally not implemented yet.
+This repository currently contains **Milestone 1** (foundation and database), **Milestone 2** (GitHub integration engine), and **Milestone 3** (admin dashboard and analytics). Scheduled automation and deployment belong to later milestones.
 
 ## Stack
 
@@ -55,6 +55,8 @@ supabase/verify_schema.sql
 
    - `supabase/migrations/20261219120000_initial_schema.sql`
    - `supabase/migrations/20261219120100_rls_policies.sql`
+   - `supabase/migrations/20261220001000_milestone2_sync_compat.sql`
+   - `supabase/migrations/20261220100000_milestone3_dashboard_indexes.sql`
 
    If you use the Supabase CLI:
 
@@ -157,9 +159,24 @@ See `github-sync/README.md` for setup, commands, and API limitations.
 
 Apply `supabase/migrations/20261220001000_milestone2_sync_compat.sql` before running the sync engine.
 
+## Admin dashboard
+
+After signing in, administrators can:
+
+- View contribution metrics, charts, student activity, and recent events
+- Filter by UTC date range, cohort, student, contribution type, and repository
+- Enroll, edit, deactivate, and CSV-import students
+- Open a student profile with pull request, issue, commit, review, and repository history
+- Create and update cohorts without deleting historical records
+- Export CSV reports that respect the current filters
+
+Dashboard totals and charts use `daily_snapshots` unless a repository filter is applied. Unsynchronized students are labeled separately from students with zero activity.
+
+Apply `supabase/migrations/20261220100000_milestone3_dashboard_indexes.sql` for the additive dashboard indexes. The migration does not change tables, columns, or RLS policies.
+
 ## Current limitations
 
-- There is no student CRUD, analytics, or contribution UI.
+- GitHub profile validation happens during synchronization, not in the browser.
 - GitHub Actions scheduling is not implemented yet.
 - The first administrator must be created and allowlisted manually.
 - Live login and sync checks require your Supabase and GitHub credentials.

@@ -1,0 +1,114 @@
+import { render, screen } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { FilterProvider } from "@/hooks/FilterProvider"
+import { StudentProfilePage } from "@/pages/StudentProfilePage"
+
+vi.mock("@/services/students", () => ({
+  getStudent: vi.fn(),
+  listStudents: vi.fn(),
+}))
+vi.mock("@/services/cohorts", () => ({
+  listCohorts: vi.fn(),
+}))
+vi.mock("@/services/repositories", () => ({
+  listRepositories: vi.fn(),
+}))
+vi.mock("@/services/snapshots", () => ({
+  listSnapshots: vi.fn(),
+}))
+vi.mock("@/services/contributions", () => ({
+  listPullRequests: vi.fn(),
+  listIssues: vi.fn(),
+  listCommits: vi.fn(),
+  listReviewsGiven: vi.fn(),
+  listReviewsReceived: vi.fn(),
+  listStudentPullRequestStates: vi.fn(),
+  listContributedRepositories: vi.fn(),
+  listAllPullRequests: vi.fn(),
+  listAllIssues: vi.fn(),
+}))
+
+import { listCohorts } from "@/services/cohorts"
+import {
+  listCommits,
+  listContributedRepositories,
+  listIssues,
+  listPullRequests,
+  listReviewsGiven,
+  listReviewsReceived,
+  listStudentPullRequestStates,
+} from "@/services/contributions"
+import { listRepositories } from "@/services/repositories"
+import { listSnapshots } from "@/services/snapshots"
+import { getStudent, listStudents } from "@/services/students"
+
+describe("student profile data loading", () => {
+  beforeEach(() => {
+    vi.mocked(listCohorts).mockResolvedValue([])
+    vi.mocked(listStudents).mockResolvedValue([])
+    vi.mocked(listRepositories).mockResolvedValue([])
+    vi.mocked(listSnapshots).mockResolvedValue([])
+    vi.mocked(listPullRequests).mockResolvedValue({ rows: [], total: 0 })
+    vi.mocked(listIssues).mockResolvedValue({ rows: [], total: 0 })
+    vi.mocked(listCommits).mockResolvedValue({ rows: [], total: 0 })
+    vi.mocked(listReviewsGiven).mockResolvedValue({ rows: [], total: 0 })
+    vi.mocked(listReviewsReceived).mockResolvedValue([])
+    vi.mocked(listStudentPullRequestStates).mockResolvedValue([])
+    vi.mocked(listContributedRepositories).mockResolvedValue([])
+  })
+
+  it("shows a not-found state when the student does not exist", async () => {
+    vi.mocked(getStudent).mockResolvedValue(null)
+    render(
+      <MemoryRouter initialEntries={["/students/missing"]}>
+        <FilterProvider>
+          <Routes>
+            <Route path="/students/:studentId" element={<StudentProfilePage />} />
+          </Routes>
+        </FilterProvider>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText("Student not found")).toBeInTheDocument()
+  })
+
+  it("renders profile details from loaded student data", async () => {
+    vi.mocked(getStudent).mockResolvedValue({
+      id: "s1",
+      cohort_id: "c1",
+      github_username: "octocat",
+      github_user_id: 1,
+      github_name: "The Octocat",
+      avatar_url: null,
+      profile_url: "https://github.com/octocat",
+      is_active: true,
+      enrolled_at: "2026-01-01T00:00:00.000Z",
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      cohorts: { id: "c1", name: "Alpha", is_active: true },
+      student_sync_states: {
+        student_id: "s1",
+        last_synced_at: "2026-12-20T00:00:00.000Z",
+        last_successful_sync_at: "2026-12-20T00:00:00.000Z",
+        status: "success",
+        error_message: null,
+        retry_count: 0,
+      },
+    })
+
+    render(
+      <MemoryRouter initialEntries={["/students/s1"]}>
+        <FilterProvider>
+          <Routes>
+            <Route path="/students/:studentId" element={<StudentProfilePage />} />
+          </Routes>
+        </FilterProvider>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole("heading", { name: "The Octocat", level: 2 })).toBeInTheDocument()
+    expect(screen.getByText(/@octocat/)).toBeInTheDocument()
+    expect(screen.getByText("GitHub profile")).toBeInTheDocument()
+  })
+})
