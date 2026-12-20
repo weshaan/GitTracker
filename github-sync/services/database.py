@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
 import httpx
@@ -17,6 +17,11 @@ RETRYABLE_DB_ERRORS = (
     httpx.NetworkError,
     httpx.RemoteProtocolError,
 )
+STALE_RUNNING_HOURS = 6
+
+
+class SyncAlreadyRunningError(RuntimeError):
+    """Raised when another synchronization run is already in progress."""
 
 
 class Database:
@@ -71,6 +76,24 @@ class Database:
         )
         return list(response.data or [])
 
+    def list_failed_active_students(self) -> list[dict[str, Any]]:
+        states = self._execute(
+            self.client.table("student_sync_states")
+            .select("student_id")
+            .eq("status", "failed")
+        )
+        failed_ids = [row["student_id"] for row in (states.data or []) if row.get("student_id")]
+        if not failed_ids:
+            return []
+        response = self._execute(
+            self.client.table("students")
+            .select("*")
+            .eq("is_active", True)
+            .in_("id", failed_ids)
+            .order("github_username")
+        )
+        return list(response.data or [])
+
     def get_student_by_username(self, username: str) -> dict[str, Any] | None:
         response = self._execute(
             self.client.table("students")
@@ -116,17 +139,59 @@ class Database:
             )
         )
 
-    def create_sync_run(self, total_students: int) -> str:
-        response = self._execute(
-            self.client.table("sync_runs").insert(
+    def expire_stale_sync_runs(self, stale_hours: int = STALE_RUNNING_HOURS) -> None:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=stale_hours)
+        self._execute(
+            self.client.table("sync_runs")
+            .update(
                 {
-                    "status": "running",
-                    "total_students": total_students,
-                    "successful_students": 0,
-                    "failed_students": 0,
+                    "status": "failed",
+                    "completed_at": datetime.now(timezone.utc).isoformat(),
+                    "error_summary": {
+                        "errors": {
+                            "_run": "Marked failed because the run stayed in running past the stale timeout"
+                        }
+                    },
                 }
             )
+            .eq("status", "running")
+            .lt("started_at", cutoff.isoformat())
         )
+
+    def get_running_sync_run(self) -> dict[str, Any] | None:
+        response = self._execute(
+            self.client.table("sync_runs")
+            .select("id, started_at, status")
+            .eq("status", "running")
+            .limit(1)
+        )
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    def create_sync_run(self, total_students: int) -> str:
+        self.expire_stale_sync_runs()
+        running = self.get_running_sync_run()
+        if running:
+            raise SyncAlreadyRunningError(
+                f"Synchronization run {running['id']} is already running"
+            )
+        try:
+            response = self._execute(
+                self.client.table("sync_runs").insert(
+                    {
+                        "status": "running",
+                        "total_students": total_students,
+                        "successful_students": 0,
+                        "failed_students": 0,
+                    }
+                )
+            )
+        except Exception as exc:
+            if _is_unique_violation(exc):
+                raise SyncAlreadyRunningError(
+                    "Another synchronization run is already running"
+                ) from exc
+            raise
         rows = response.data or []
         if not rows:
             raise RuntimeError("Failed to create sync_runs row")
@@ -370,3 +435,11 @@ def _iso(value: datetime | str | None) -> str | None:
     if isinstance(value, datetime):
         return value.isoformat()
     return value
+
+
+def _is_unique_violation(exc: Exception) -> bool:
+    code = getattr(exc, "code", None)
+    if code in {"23505", 23505}:
+        return True
+    message = str(exc).lower()
+    return "duplicate" in message or "unique" in message or "23505" in message

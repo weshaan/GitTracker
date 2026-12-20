@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  RefreshCw,
   Users,
 } from "lucide-react"
 
@@ -26,6 +27,7 @@ const navItems = [
   { to: "/students", label: "Students", icon: Users },
   { to: "/cohorts", label: "Cohorts", icon: FolderKanban },
   { to: "/reports", label: "Reports", icon: BarChart3 },
+  { to: "/sync", label: "Sync", icon: RefreshCw },
 ]
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {

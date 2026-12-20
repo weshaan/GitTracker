@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from services.database import SyncAlreadyRunningError
+
 
 class FakeDatabase:
     def __init__(self, students: list[dict[str, Any]] | None = None) -> None:
@@ -24,6 +26,14 @@ class FakeDatabase:
     def list_active_students(self) -> list[dict[str, Any]]:
         return [student for student in self.students.values() if student.get("is_active", True)]
 
+    def list_failed_active_students(self) -> list[dict[str, Any]]:
+        failed: list[dict[str, Any]] = []
+        for student in self.list_active_students():
+            state = self.sync_states.get(student["id"]) or {}
+            if state.get("status") == "failed":
+                failed.append(student)
+        return failed
+
     def get_student_by_username(self, username: str) -> dict[str, Any] | None:
         for student in self.students.values():
             if student["github_username"].lower() == username.lower():
@@ -44,12 +54,24 @@ class FakeDatabase:
         current.update(values)
         self.sync_states[student_id] = current
 
+    def expire_stale_sync_runs(self, stale_hours: int = 6) -> None:
+        return None
+
+    def get_running_sync_run(self) -> dict[str, Any] | None:
+        for run in self.sync_runs.values():
+            if run.get("status") == "running":
+                return run
+        return None
+
     def create_sync_run(self, total_students: int) -> str:
+        if self.get_running_sync_run():
+            raise SyncAlreadyRunningError("Another synchronization run is already running")
         run_id = self._next_id()
         self.sync_runs[run_id] = {
             "id": run_id,
             "status": "running",
             "total_students": total_students,
+            "started_at": datetime.now(timezone.utc).isoformat(),
         }
         return run_id
 

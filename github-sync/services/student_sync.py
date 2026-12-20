@@ -8,7 +8,7 @@ from typing import Any
 
 from github.client import GitHubAPIError, GitHubNotFoundError
 from services.contribution_sync import ContributionSync
-from services.database import Database
+from services.database import Database, SyncAlreadyRunningError
 from services.snapshots import build_daily_snapshots, reviews_received_on_student_prs
 
 logger = logging.getLogger(__name__)
@@ -35,16 +35,31 @@ class StudentSyncService:
         mode: str,
         start_date: date | None,
     ) -> dict[str, Any]:
-        run_id = self.database.create_sync_run(len(students))
+        started_at = datetime.now(timezone.utc)
+        try:
+            run_id = self.database.create_sync_run(len(students))
+        except SyncAlreadyRunningError:
+            logger.error("Refusing to start synchronization because another run is active")
+            raise
+
+        logger.info(
+            "Sync run %s started at %s mode=%s students=%s",
+            run_id,
+            started_at.isoformat(),
+            mode,
+            len(students),
+        )
         successes = 0
         failures = 0
         errors: dict[str, str] = {}
 
         for student in students:
             username = student.get("github_username", student.get("id"))
+            logger.info("Processing student %s for run %s", username, run_id)
             try:
-                self.sync_student(student, mode=mode, start_date=start_date)
+                counts = self.sync_student(student, mode=mode, start_date=start_date)
                 successes += 1
+                logger.info("Student %s succeeded for run %s: %s", username, run_id, counts)
             except Exception as exc:  # noqa: BLE001 - isolate student failures
                 failures += 1
                 errors[str(username)] = str(exc)
@@ -57,20 +72,23 @@ class StudentSyncService:
         else:
             status = "partial_failure"
 
+        completed_at = datetime.now(timezone.utc)
         self.database.finish_sync_run(
             run_id,
             status=status,
             successful_students=successes,
             failed_students=failures,
             error_summary={"errors": errors} if errors else None,
-            completed_at=datetime.now(timezone.utc),
+            completed_at=completed_at,
         )
         logger.info(
-            "Sync run %s finished with status=%s success=%s failed=%s",
+            "Sync run %s finished at %s status=%s success=%s failed=%s duration_seconds=%.1f",
             run_id,
+            completed_at.isoformat(),
             status,
             successes,
             failures,
+            (completed_at - started_at).total_seconds(),
         )
         return {
             "run_id": run_id,

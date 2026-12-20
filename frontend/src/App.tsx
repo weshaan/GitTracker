@@ -14,6 +14,7 @@ import { NotFoundPage } from "@/pages/NotFoundPage"
 import { ReportsPage } from "@/pages/ReportsPage"
 import { StudentProfilePage } from "@/pages/StudentProfilePage"
 import { StudentsPage } from "@/pages/StudentsPage"
+import { SyncPage } from "@/pages/SyncPage"
 
 export default function App() {
   if (supabaseConfigError) {
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/cohorts" element={<CohortsPage />} />
               <Route path="/cohorts/:cohortId" element={<CohortDetailPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/sync" element={<SyncPage />} />
             </Route>
           </Route>
           <Route path="/signup" element={<Navigate to="/login" replace />} />

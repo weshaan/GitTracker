@@ -47,7 +47,8 @@ import { listRepositoryScopedRecords } from "@/services/contributions"
 import { listRepositories } from "@/services/repositories"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
 import { listStudents } from "@/services/students"
-import { getLatestSyncRun } from "@/services/sync"
+import { formatSyncDuration } from "@/lib/sync"
+import { getLastSuccessfulSyncRun, getLatestSyncRun } from "@/services/sync"
 
 const PAGE_SIZE = 10
 
@@ -64,11 +65,12 @@ export function DashboardPage() {
 
   const queryKey = JSON.stringify(filters)
   const state = useAsync(async () => {
-    const [cohorts, students, repositories, latestSync] = await Promise.all([
+    const [cohorts, students, repositories, latestSync, lastSuccessfulSync] = await Promise.all([
       listCohorts(),
       listStudents(),
       listRepositories(),
       getLatestSyncRun(),
+      getLastSuccessfulSyncRun(),
     ])
     const scoped = scopedStudents(students, filters)
     const studentIds = scoped.map((student) => student.id)
@@ -98,6 +100,7 @@ export function DashboardPage() {
         students,
         repositories,
         latestSync,
+        lastSuccessfulSync,
         scoped,
         snapshots: [],
         previousSnapshots: [],
@@ -133,6 +136,7 @@ export function DashboardPage() {
       students,
       repositories,
       latestSync,
+      lastSuccessfulSync,
       scoped,
       snapshots,
       previousSnapshots,
@@ -505,15 +509,26 @@ export function DashboardPage() {
         </CardContent>
       </Card>
 
-      <Card size="sm">
+      <Card>
         <CardHeader>
-          <CardTitle>Latest synchronization</CardTitle>
+          <CardTitle>Synchronization health</CardTitle>
           <CardDescription>
-            {data.latestSync
-              ? `${data.latestSync.status} · started ${formatUtcDateTime(data.latestSync.started_at)} · ${data.latestSync.successful_students}/${data.latestSync.total_students} students succeeded`
-              : "No synchronization history is available yet."}
+            Daily collection runs at 02:00 AM IST. Open the synchronization page for history, failed students, and manual retry instructions.
           </CardDescription>
         </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <p>Last successful sync: {data.lastSuccessfulSync ? formatUtcDateTime(data.lastSuccessfulSync.completed_at ?? data.lastSuccessfulSync.started_at) : "—"}</p>
+          <p>Last attempted sync: {data.latestSync ? formatUtcDateTime(data.latestSync.started_at) : "—"}</p>
+          <p>Current status: {data.latestSync?.status ?? "—"}</p>
+          <p>Successfully synchronized students: {data.latestSync ? data.latestSync.successful_students : "—"}</p>
+          <p>Failed students: {data.latestSync ? data.latestSync.failed_students : "—"}</p>
+          <p>Last sync duration: {data.latestSync ? formatSyncDuration(data.latestSync.started_at, data.latestSync.completed_at) : "—"}</p>
+          <div className="md:col-span-2 xl:col-span-3">
+            <Button variant="outline" onClick={() => navigate("/sync")}>
+              Open synchronization
+            </Button>
+          </div>
+        </CardContent>
       </Card>
     </div>
   )

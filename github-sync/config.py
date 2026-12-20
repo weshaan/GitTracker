@@ -51,12 +51,12 @@ class Settings:
 def load_settings(*, require_secrets: bool = True) -> Settings:
     _load_env_files()
 
-    overlap_days = int(os.getenv("SYNC_OVERLAP_DAYS", "2"))
+    overlap_days = int((os.getenv("SYNC_OVERLAP_DAYS") or "2").strip() or "2")
     if overlap_days < 0:
         raise ValueError("SYNC_OVERLAP_DAYS must be >= 0")
 
-    timeout = float(os.getenv("GITHUB_API_TIMEOUT_SECONDS", "30"))
-    max_retries = int(os.getenv("GITHUB_MAX_RETRIES", "5"))
+    timeout = float((os.getenv("GITHUB_API_TIMEOUT_SECONDS") or "30").strip() or "30")
+    max_retries = int((os.getenv("GITHUB_MAX_RETRIES") or "5").strip() or "5")
     timezone_name = os.getenv("SYNC_TIMEZONE", "UTC").strip() or "UTC"
     if timezone_name != "UTC":
         raise ValueError("SYNC_TIMEZONE currently supports only UTC")

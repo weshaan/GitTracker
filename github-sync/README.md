@@ -2,7 +2,7 @@
 
 Python 3.12 synchronizer that collects publicly observable GitHub contributions for enrolled students and stores them in Supabase.
 
-This milestone does not include GitHub Actions scheduling, dashboard analytics, or frontend contribution views.
+Milestone 4 schedules this engine with GitHub Actions. The dashboard reads synchronization history from Supabase and does not call GitHub.
 
 ## What it collects
 
@@ -19,7 +19,8 @@ Private repositories are skipped.
 
 1. Apply the Milestone 1 migrations, then apply:
 
-   `supabase/migrations/20261220001000_milestone2_sync_compat.sql`
+   - `supabase/migrations/20261220001000_milestone2_sync_compat.sql`
+   - `supabase/migrations/20261220120000_milestone4_sync_lock.sql`
 
 2. Create a GitHub personal access token that can read public data. A classic token with no extra scopes is enough. Do not grant write permissions.
 
@@ -79,6 +80,12 @@ Incremental sync after a successful run:
 python sync_students.py --all
 ```
 
+Retry students whose last synchronization failed:
+
+```bash
+python sync_students.py --failed-only
+```
+
 Incremental mode uses `last_successful_sync_at` minus `SYNC_OVERLAP_DAYS`. If a student has never synced successfully, `--start-date` or `SYNC_START_DATE` is required.
 
 ## Collection strategy
@@ -111,6 +118,18 @@ GITHUB_TOKEN=... pytest tests/test_live_github.py
 ```
 
 Unit tests mock GitHub and do not require network access.
+
+## GitHub Actions
+
+The scheduled workflow is `.github/workflows/daily-sync.yml`. It installs these dependencies, maps repository secrets into the process environment, and runs `python run_workflow_sync.py`.
+
+Repository secrets:
+
+- `GH_SYNC_TOKEN` — dedicated personal access token for public GitHub API access
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+GitHub does not allow a repository secret named `GITHUB_TOKEN`. The workflow copies `GH_SYNC_TOKEN` into the process `GITHUB_TOKEN` variable expected by this engine. The built-in Actions token is not used for contribution collection.
 
 ## Limitations
 
