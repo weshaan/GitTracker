@@ -2,7 +2,7 @@
 
 Admin-only application for tracking public GitHub contributions of enrolled students.
 
-This repository currently contains **Milestone 1: Foundation & Database**. GitHub synchronization, student management, and analytics are intentionally not implemented yet.
+This repository currently contains **Milestone 1** (foundation and database) and **Milestone 2** (GitHub integration engine). Dashboard analytics and scheduled automation are intentionally not implemented yet.
 
 ## Stack
 
@@ -16,10 +16,11 @@ The frontend talks directly to Supabase. There is no separate application server
 
 ```text
 frontend/                 React application
+github-sync/              Python GitHub synchronization engine
 supabase/migrations/      Version-controlled SQL migrations
 supabase/seed.sql         Intentionally empty of mock GitHub data
 supabase/verify_schema.sql
-.env.example              Frontend environment template
+.env.example              Frontend and sync environment template
 ```
 
 ## Prerequisites
@@ -150,9 +151,15 @@ After applying migrations, you can run `supabase/verify_schema.sql` in the SQL e
 
 Apply the SQL migrations to the hosted project before using the deployed frontend. Add the Vercel URL to **Authentication → URL Configuration**.
 
-## Milestone 1 limitations
+## GitHub synchronization
 
-- GitHub API integration is not implemented.
+See `github-sync/README.md` for setup, commands, and API limitations.
+
+Apply `supabase/migrations/20261220001000_milestone2_sync_compat.sql` before running the sync engine.
+
+## Current limitations
+
 - There is no student CRUD, analytics, or contribution UI.
+- GitHub Actions scheduling is not implemented yet.
 - The first administrator must be created and allowlisted manually.
-- Live login and RLS checks against a hosted Supabase project require your project credentials.
+- Live login and sync checks require your Supabase and GitHub credentials.

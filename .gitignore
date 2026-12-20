@@ -12,6 +12,13 @@ dist
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local
+github-sync/.env
+github-sync/.venv
+github-sync/**/__pycache__/
+github-sync/.pytest_cache/
+.pytest_cache/
+__pycache__/
+*.pyc
 
 # Logs
 logs
