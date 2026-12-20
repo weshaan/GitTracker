@@ -13,12 +13,15 @@ const COMMIT_SELECT =
 const REVIEW_SELECT =
   "id, github_review_id, pull_request_id, reviewer_student_id, state, submitted_at, html_url, pull_requests(title, html_url, student_id, repository_id, repositories(full_name, html_url))"
 
+export type PullRequestClassification = "all" | "open" | "merged" | "closed"
+
 export type HistoryQuery = {
   studentIds?: string[]
   repositoryId?: string
   range: DateRange
   page: number
   pageSize: number
+  classification?: PullRequestClassification
 }
 
 type RangeQuery = {
@@ -33,6 +36,28 @@ function applyTimestampRange<T>(query: T, column: string, range: DateRange): T {
   }
   if (range.end) {
     next = next.lte(column, endOfUtcDay(range.end))
+  }
+  return next as T
+}
+
+type PullRequestFilterQuery = {
+  eq: (column: string, value: string | boolean) => PullRequestFilterQuery
+}
+
+function applyPullRequestClassification<T>(
+  query: T,
+  classification: PullRequestClassification | undefined,
+): T {
+  if (!classification || classification === "all") {
+    return query
+  }
+  let next = query as PullRequestFilterQuery
+  if (classification === "merged") {
+    next = next.eq("is_merged", true)
+  } else if (classification === "open") {
+    next = next.eq("is_merged", false).eq("state", "open")
+  } else {
+    next = next.eq("is_merged", false).eq("state", "closed")
   }
   return next as T
 }
@@ -96,6 +121,7 @@ export async function listPullRequests(query: HistoryQuery): Promise<{ rows: Pul
     .order("created_at_github", { ascending: false })
     .range(bounds.from, bounds.to)
   request = applyTimestampRange(request, "created_at_github", query.range)
+  request = applyPullRequestClassification(request, query.classification)
   if (query.studentIds) {
     request = request.in("student_id", query.studentIds)
   }
@@ -258,17 +284,34 @@ export async function listReviewsReceived(studentId: string, range: DateRange): 
   return normalizeReviews(reviews).filter((review) => review.reviewer_student_id !== studentId)
 }
 
-export async function listStudentPullRequestStates(studentId: string): Promise<PullRequest[]> {
+export async function countStudentPullRequestStates(studentId: string): Promise<{
+  open: number
+  merged: number
+  closed: number
+}> {
   const client = requireSupabase()
-  const rows = await fetchAllRows<PullRequest>((from, to) =>
-    client
+
+  async function countMatching(isMerged: boolean, state?: string): Promise<number> {
+    let query = client
       .from("pull_requests")
-      .select(PR_SELECT)
+      .select("id", { count: "exact", head: true })
       .eq("student_id", studentId)
-      .order("created_at_github", { ascending: false })
-      .range(from, to),
-  )
-  return normalizePullRequests(rows)
+      .eq("is_merged", isMerged)
+    if (state) {
+      query = query.eq("state", state)
+    }
+    const { count, error } = await query
+    throwIfError(error, "Unable to count pull requests.")
+    return count ?? 0
+  }
+
+  const [open, merged, closed] = await Promise.all([
+    countMatching(false, "open"),
+    countMatching(true),
+    countMatching(false, "closed"),
+  ])
+
+  return { open, merged, closed }
 }
 
 export async function listContributedRepositories(studentId: string): Promise<Repository[]> {

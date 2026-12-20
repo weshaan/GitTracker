@@ -2,56 +2,92 @@
 
 Admin-only application for tracking public GitHub contributions of enrolled students.
 
-This repository currently contains **Milestone 1** (foundation and database), **Milestone 2** (GitHub integration engine), **Milestone 3** (admin dashboard and analytics), and **Milestone 4** (automated GitHub synchronization). Production deployment belongs to Milestone 5.
+This repository contains Milestone 1 (foundation and database), Milestone 2 (GitHub integration engine), Milestone 3 (admin dashboard and analytics), Milestone 4 (automated GitHub synchronization), and Milestone 5 (deployment and production readiness).
+
+## Architecture
+
+The frontend talks directly to Supabase. There is no separate application server.
+
+```text
+Browser (Vercel)
+  -> Supabase Auth + Postgres with Row Level Security
+
+GitHub Actions
+  -> Python sync engine
+  -> GitHub REST/GraphQL
+  -> Supabase with the service-role key
+```
+
+Administrators sign in through the Vercel site. The browser never receives the GitHub token or the Supabase service-role key. GitHub Actions is the only production writer of contribution records.
 
 ## Stack
 
-- Frontend: React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router
+- Frontend: React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router, Recharts
 - Backend: Supabase PostgreSQL, Supabase Auth, Row Level Security
-- Hosting: Vercel (frontend), Supabase (database and auth)
-
-The frontend talks directly to Supabase. There is no separate application server.
+- Sync: Python 3.12, GitHub REST and GraphQL
+- Hosting: Vercel Free for the frontend, Supabase Free for database and auth, GitHub Actions for daily sync
 
 ## Repository layout
 
 ```text
 frontend/                 React application
 github-sync/              Python GitHub synchronization engine
+scripts/                  Backup helpers
 supabase/migrations/      Version-controlled SQL migrations
-supabase/seed.sql         Intentionally empty of mock GitHub data
-supabase/verify_schema.sql
+.github/workflows/        Daily synchronization workflow
 .env.example              Frontend and sync environment template
+DEPLOYMENT.md             Exact Vercel and production procedure
 ```
 
 ## Prerequisites
 
 - Node.js 20+
+- Python 3.12
 - A Supabase project
+- A GitHub personal access token that can read public data
 
-## Local setup
+## Local development setup
 
-1. Create a Supabase project at [https://supabase.com](https://supabase.com).
+1. Create a Supabase project, or use the existing hosted project.
 
-2. In the Supabase dashboard, open **Project Settings → API** and copy:
-   - Project URL
-   - `anon` / publishable key
-
-   Do **not** copy the `service_role` key into this frontend.
-
-3. Create the local environment file from the template:
+2. Copy the environment template:
 
    ```bash
    cp .env.example .env
    ```
 
-   Then set:
+   Set the frontend values from **Project Settings → API**:
 
    ```env
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-or-publishable-key
    ```
 
-4. Apply the database migrations in the Supabase SQL editor, in filename order:
+   Use the publishable key if the project uses the newer key format. Do not put the service-role key in any `VITE_` variable.
+
+3. Copy the Python environment template and fill in sync secrets:
+
+   ```bash
+   cp github-sync/.env.example github-sync/.env
+   ```
+
+   ```env
+   GITHUB_TOKEN=
+   SUPABASE_URL=
+   SUPABASE_SERVICE_ROLE_KEY=
+   SYNC_START_DATE=
+   SYNC_OVERLAP_DAYS=2
+   SYNC_TIMEZONE=UTC
+   ```
+
+4. Apply migrations with the Supabase CLI:
+
+   ```bash
+   npx supabase login
+   npx supabase db push --remote=your-project-ref
+   ```
+
+   Apply files in filename order if you are initializing a new database:
 
    - `supabase/migrations/20261219120000_initial_schema.sql`
    - `supabase/migrations/20261219120100_rls_policies.sql`
@@ -59,32 +95,16 @@ supabase/verify_schema.sql
    - `supabase/migrations/20261220100000_milestone3_dashboard_indexes.sql`
    - `supabase/migrations/20261220120000_milestone4_sync_lock.sql`
 
-   If you use the Supabase CLI:
+5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
-   ```bash
-   supabase db push
-   ```
-
-5. Disable public registration:
-
-   - Open **Authentication → Providers → Email**
-   - Turn **off** “Allow new users to sign up”
-   - Keep anonymous sign-ins disabled
-
-6. Create the administrator account:
-
-   - Open **Authentication → Users → Add user**
-   - Create the admin with email and password
-   - Copy the user UUID
-
-7. Allowlist that administrator. RLS only grants application access to users in `public.admins`:
+6. Create the administrator in **Authentication → Users**, then allowlist that user:
 
    ```sql
    INSERT INTO public.admins (user_id, email)
    VALUES ('paste-auth-user-uuid', 'admin@example.com');
    ```
 
-8. Install and run the frontend:
+7. Install and run the frontend:
 
    ```bash
    cd frontend
@@ -92,7 +112,22 @@ supabase/verify_schema.sql
    npm run dev
    ```
 
-   The app reads `.env` from the repository root.
+   Vite reads `.env` from the repository root and usually serves `http://localhost:5173`.
+
+## Environment variables
+
+| Name | Where it belongs | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Frontend `.env` and Vercel | Public Supabase URL |
+| `VITE_SUPABASE_ANON_KEY` | Frontend `.env` and Vercel | Public anon or publishable key |
+| `GITHUB_TOKEN` | `github-sync/.env` only | Local public GitHub API access |
+| `GH_SYNC_TOKEN` | GitHub Actions secret | Production public GitHub API access |
+| `SUPABASE_URL` | `github-sync/.env` and GitHub Actions | Sync database URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | `github-sync/.env` and GitHub Actions | Sync writer key. Never expose to the frontend |
+| `SYNC_START_DATE` | Optional sync/Actions variable | Inclusive UTC start date for first-time sync |
+| `SYNC_OVERLAP_DAYS` | Optional sync/Actions variable | Incremental overlap window. Default `2` |
+
+Frontend variables are public by design. RLS must protect every table.
 
 ## Scripts
 
@@ -108,57 +143,43 @@ From `frontend/`:
 
 ## Authentication and access control
 
-- Only administrators can sign in.
+- Only administrators can use the application.
 - There is no public signup page. `/signup` redirects to `/login`.
-- Sessions persist in the browser across reloads.
+- Public signup is disabled in the hosted Supabase project.
 - Unauthenticated users are redirected to `/login`.
-- Authenticated users who are not on the `admins` allowlist are signed out.
-- Every application table has RLS enabled.
+- Authenticated users who are not on the `admins` allowlist cannot read application records.
+- Every application table has RLS enabled and forced.
 - Unauthenticated (`anon`) clients have no table grants.
-- Authenticated users can read or write application data only when `public.is_admin()` is true.
-
-The frontend uses only `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The service-role key must never be added to frontend code or `VITE_` environment variables.
+- Authenticated access requires `public.is_admin()`.
 
 ## Database
 
-Milestone 1 creates:
+Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`.
 
-- `admins` — administrator allowlist
-- `cohorts`
-- `students`
-- `repositories`
-- `pull_requests`
-- `issues`
-- `commits`
-- `reviews`
-- `daily_snapshots`
-- `sync_runs`
-- `student_sync_states`
+`students.github_user_id` is the long-term GitHub identity because usernames can change.
 
-GitHub usernames are unique, but `students.github_user_id` is the long-term identity because usernames can change.
+Do not reset the production database. Apply later migrations with `npx supabase db push`.
 
-After applying migrations, you can run `supabase/verify_schema.sql` in the SQL editor to inspect tables, constraints, indexes, and policies.
+## GitHub token configuration
 
-## Deployment
+Create a classic personal access token with no extra scopes, or a fine-grained token that can read public repositories and profiles. Do not grant write permissions.
 
-### Vercel
-
-- Root directory: `frontend`
-- Build command: `npm run build`
-- Output directory: `dist`
-- Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
-
-`frontend/vercel.json` rewrites client-side routes to `index.html`.
-
-### Supabase
-
-Apply the SQL migrations to the hosted project before using the deployed frontend. Add the Vercel URL to **Authentication → URL Configuration**.
+- Local sync uses `GITHUB_TOKEN` in `github-sync/.env`.
+- GitHub Actions stores the same kind of token as `GH_SYNC_TOKEN`, because repository secrets cannot be named `GITHUB_TOKEN`.
 
 ## GitHub synchronization
 
-See `github-sync/README.md` for setup, commands, and API limitations.
+See `github-sync/README.md` for commands and API limitations.
 
-Apply `supabase/migrations/20261220001000_milestone2_sync_compat.sql` before running the sync engine.
+```bash
+cd github-sync
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python sync_students.py --all --start-date 2026-12-14
+```
+
+The CLI looks up enrolled students. It does not create them.
 
 ## Admin dashboard
 
@@ -167,39 +188,122 @@ After signing in, administrators can:
 - View contribution metrics, charts, student activity, and recent events
 - Filter by UTC date range, cohort, student, contribution type, and repository
 - Enroll, edit, deactivate, and CSV-import students
-- Open a student profile with pull request, issue, commit, review, and repository history
+- Open a student profile with paginated pull request, issue, commit, and review history
 - Create and update cohorts without deleting historical records
 - Export CSV reports that respect the current filters
+- Inspect synchronization health, history, and failed students
 
 Dashboard totals and charts use `daily_snapshots` unless a repository filter is applied. Unsynchronized students are labeled separately from students with zero activity.
 
-Apply `supabase/migrations/20261220100000_milestone3_dashboard_indexes.sql` for the additive dashboard indexes. The migration does not change tables, columns, or RLS policies.
+CSV exports prefix cells that start with `=`, `+`, `-`, or `@` so spreadsheet apps do not treat them as formulas.
 
 ## Automated synchronization
 
-GitHub Actions runs `.github/workflows/daily-sync.yml` once daily at 02:00 AM IST (`cron: '30 20 * * *'` UTC). The workflow reuses `github-sync/sync_students.py`.
+GitHub Actions runs `.github/workflows/daily-sync.yml` once daily at 02:00 AM IST (`cron: '30 20 * * *'` UTC).
 
 Configure these repository secrets:
 
-- `GH_SYNC_TOKEN` — dedicated GitHub personal access token for public API reads and higher rate limits. GitHub does not allow a repository secret named `GITHUB_TOKEN`. Do not use the built-in Actions token for contribution collection.
+- `GH_SYNC_TOKEN`
 - `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY` — workflow only. Never expose this to the frontend.
+- `SUPABASE_SERVICE_ROLE_KEY`
 
-Optional repository variables:
+Manual run:
 
-- `SYNC_START_DATE` — inclusive UTC program start date used when a student has never synced successfully
-- `SYNC_OVERLAP_DAYS` — incremental overlap window. Default: `2`
+```bash
+gh workflow run daily-sync.yml --repo weshaan/GitTracker -f mode=incremental
+```
 
-Apply `supabase/migrations/20261220120000_milestone4_sync_lock.sql` so only one synchronization run can be `running` at a time.
+The dashboard copies the same command. The browser does not dispatch the workflow.
 
-The first historical collection should be a manual workflow dispatch with mode `backfill` and the program start date. Later scheduled runs use incremental mode.
+A successful run writes `sync_runs` and `student_sync_states`. Partial failure exits with code 2 so Actions does not report success when some students failed.
 
-The admin dashboard can inspect synchronization health, history, and failed students. Manual triggers stay in GitHub Actions because the browser must not hold GitHub or service-role credentials.
+## Vercel deployment
+
+Follow `DEPLOYMENT.md`. Summary:
+
+- Root directory: `frontend`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Environment variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+- SPA rewrites live in `frontend/vercel.json`
+
+Use the generated `https://your-project.vercel.app` domain. Do not add a custom domain.
+
+After the first successful Vercel deployment, set the Supabase Site URL to that Vercel URL and add local plus production redirect URLs.
+
+## Backup and recovery
+
+Supabase Free does not include automatic backups. Export the application tables regularly to a private directory outside this repository.
+
+```bash
+python3.12 scripts/backup_database.py
+```
+
+The default destination is `~/GitTracker-backups/<utc-timestamp>`. The script refuses to write inside the Git repository.
+
+To test restoration without touching production:
+
+```bash
+python3.12 scripts/restore_backup_test.py ~/GitTracker-backups/<utc-timestamp>
+```
+
+That command creates a temporary local Postgres database, applies the schema, inserts the backup rows, checks counts, and drops the temporary database.
+
+Full recovery of the hosted project:
+
+1. Keep the existing Supabase project. Do not create a replacement unless the current project is unusable.
+2. If the schema is intact, restore table data from the JSON backup in foreign-key order: `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, `student_sync_states`.
+3. Recreate Auth users separately. JSON backups do not include passwords.
+4. Confirm the administrator row still exists in `public.admins`.
+5. Sign in and confirm dashboard counts.
+
+You can also dump SQL with the CLI after login:
+
+```bash
+npx supabase db dump --remote=your-project-ref --data-only --schema=public --file="$HOME/GitTracker-backups/public-data.sql"
+```
+
+Never commit dumps, `.env` files, or student exports.
+
+## Operational checklist
+
+| Check | Where to look |
+| --- | --- |
+| Frontend availability | Open the Vercel production URL and `/login` |
+| Supabase connectivity | Sign in, then open the dashboard. Query errors appear on the page |
+| Last successful synchronization | Dashboard health cards and `/sync` |
+| Failed student synchronizations | `/sync` failed-student list |
+| GitHub Actions status | [Daily sync workflow](https://github.com/weshaan/GitTracker/actions/workflows/daily-sync.yml) |
+| Database storage usage | `npx supabase inspect db db-stats --remote=your-project-ref` |
+| GitHub API rate limits | `GET https://api.github.com/rate_limit` with the sync token, or the Actions logs |
+
+Troubleshooting:
+
+- Login fails: confirm the Auth user exists, the password is correct, and the user is in `public.admins`.
+- Dashboard is empty after login: confirm RLS migrations were applied and the signed-in user is allowlisted.
+- Direct URL refresh returns 404: confirm the Vercel project uses the Vite SPA rewrite.
+- Sync fails for one student: open `/sync`, read the stored error, then retry with `failed_only=true`.
+- Sync fails for every student: check Actions secrets, GitHub rate limits, and Supabase status.
+- Free Supabase project paused: resume it from the Supabase dashboard. Free projects pause after about one week of inactivity.
+- Actions job is red with exit code 2: the run finished as `partial_failure`. Inspect the failed usernames before re-running.
+
+## Free-tier limits
+
+These limits were current in December 2026. Recheck the vendor pages before relying on them.
+
+- Vercel Hobby: 100 GB bandwidth, 1 million CDN requests, 100 deployments per day. Exceeding a Hobby limit pauses that feature.
+- Supabase Free: 500 MB database, 5 GB egress, 2 active projects, no automatic backups, pause after about 1 week of inactivity.
+- GitHub Actions: standard runners are free for this public repository. Private repositories on GitHub Free include a monthly compute allowance.
+- GitHub API: an authenticated personal access token has 5,000 REST requests per hour. GraphQL has a separate point budget. The sync engine retries rate-limit responses.
+
+The current dataset is far below the 500 MB database cap. Daily sync of about 30 students fits the GitHub API budget if the job is not run repeatedly in the same hour.
+
+Scheduled GitHub Actions can start late. Treat 02:00 AM IST as the requested time, not a guaranteed start time.
 
 ## Current limitations
 
 - GitHub profile validation happens during synchronization, not in the browser.
-- Scheduled automation starts only after this workflow is on the default branch of the GitHub repository and the secrets above are configured.
 - The first administrator must be created and allowlisted manually.
-- Live login and sync checks require your Supabase and GitHub credentials.
-- Production Vercel deployment belongs to Milestone 5.
+- Production Vercel deployment requires a Vercel login and the two public `VITE_` environment variables.
+- Live login checks require the administrator password.
+- Supabase Free can pause an idle project and does not keep automatic backups.

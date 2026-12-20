@@ -20,6 +20,10 @@ def test_workflow_yaml_contains_required_schedule_and_dispatch() -> None:
     assert "cron: \"30 20 * * *\"" in text
     assert "workflow_dispatch:" in text
     assert "python-version: \"3.12\"" in text
+    assert "actions/checkout@v7" in text
+    assert "actions/setup-python@v7" in text
+    assert "actions/checkout@v4" not in text
+    assert "actions/setup-python@v5" not in text
     assert "github-sync/requirements.txt" in text
     assert "group: github-contribution-sync" in text
     assert "cancel-in-progress: false" in text

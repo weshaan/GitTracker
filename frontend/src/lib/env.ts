@@ -17,7 +17,7 @@ export function readSupabaseEnv(
     return {
       ok: false,
       message:
-        "Missing Supabase configuration. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in the project root .env file.",
+        "Missing Supabase configuration. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.",
     }
   }
 

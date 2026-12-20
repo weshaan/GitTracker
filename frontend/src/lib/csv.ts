@@ -1,5 +1,10 @@
+const FORMULA_PREFIX = /^[=+\-@\t\r]/
+
 export function escapeCsvValue(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value)
+  let text = value === null || value === undefined ? "" : String(value)
+  if (FORMULA_PREFIX.test(text)) {
+    text = `'${text}`
+  }
   if (/[",\n\r]/.test(text)) {
     return `"${text.replaceAll('"', '""')}"`
   }

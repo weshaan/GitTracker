@@ -24,7 +24,7 @@ vi.mock("@/services/contributions", () => ({
   listCommits: vi.fn(),
   listReviewsGiven: vi.fn(),
   listReviewsReceived: vi.fn(),
-  listStudentPullRequestStates: vi.fn(),
+  countStudentPullRequestStates: vi.fn(),
   listContributedRepositories: vi.fn(),
   listAllPullRequests: vi.fn(),
   listAllIssues: vi.fn(),
@@ -38,7 +38,7 @@ import {
   listPullRequests,
   listReviewsGiven,
   listReviewsReceived,
-  listStudentPullRequestStates,
+  countStudentPullRequestStates,
 } from "@/services/contributions"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
@@ -55,7 +55,7 @@ describe("student profile data loading", () => {
     vi.mocked(listCommits).mockResolvedValue({ rows: [], total: 0 })
     vi.mocked(listReviewsGiven).mockResolvedValue({ rows: [], total: 0 })
     vi.mocked(listReviewsReceived).mockResolvedValue([])
-    vi.mocked(listStudentPullRequestStates).mockResolvedValue([])
+    vi.mocked(countStudentPullRequestStates).mockResolvedValue({ open: 0, merged: 0, closed: 0 })
     vi.mocked(listContributedRepositories).mockResolvedValue([])
   })
 

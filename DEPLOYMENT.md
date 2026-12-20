@@ -1,0 +1,133 @@
+# Deployment
+
+Exact procedure for putting the Open Source Progress Tracker on Vercel Free, using the existing Supabase Free project and GitHub Actions.
+
+Do not claim the site is live until Vercel shows a successful production deployment and the production URL loads.
+
+## Current production services
+
+- GitHub repository: `https://github.com/weshaan/GitTracker`
+- Supabase project ref: `lyiuhlskkfeovzmgcltm`
+- Frontend host: Vercel Hobby, using the generated `*.vercel.app` domain
+- Synchronization: GitHub Actions workflow `.github/workflows/daily-sync.yml`
+
+No custom domain is required.
+
+## 1. Confirm the repository is ready
+
+From the repository root:
+
+```bash
+cd frontend
+npm install
+npm run lint
+npm run test
+npm run build
+```
+
+The production build must succeed. The frontend uses only:
+
+```env
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+```
+
+Never add `SUPABASE_SERVICE_ROLE_KEY` or a GitHub token to Vercel environment variables.
+
+## 2. Confirm hosted migrations
+
+The hosted project already needs these migrations, in filename order:
+
+- `supabase/migrations/20261219120000_initial_schema.sql`
+- `supabase/migrations/20261219120100_rls_policies.sql`
+- `supabase/migrations/20261220001000_milestone2_sync_compat.sql`
+- `supabase/migrations/20261220100000_milestone3_dashboard_indexes.sql`
+- `supabase/migrations/20261220120000_milestone4_sync_lock.sql`
+
+Apply them with the Supabase CLI. Do not paste SQL into the dashboard, and do not reset the production database.
+
+```bash
+npx supabase login
+npx supabase migration list --remote=lyiuhlskkfeovzmgcltm
+npx supabase db push --remote=lyiuhlskkfeovzmgcltm
+```
+
+If `db push` reports that the remote database is up to date, no migration work remains.
+
+## 3. Connect the GitHub repository to Vercel
+
+1. Sign in at [https://vercel.com](https://vercel.com) with the GitHub account that can read `weshaan/GitTracker`.
+2. Click **Add New… → Project**.
+3. Import `weshaan/GitTracker`.
+4. Set **Root Directory** to `frontend`.
+5. Confirm the framework preset is **Vite**.
+6. Confirm:
+   - Build command: `npm run build`
+   - Output directory: `dist`
+   - Install command: `npm install`
+7. Add environment variables for Production, Preview, and Development:
+   - `VITE_SUPABASE_URL` = the Supabase project URL
+   - `VITE_SUPABASE_ANON_KEY` = the Supabase anon or publishable key
+8. Click **Deploy**.
+9. Wait until Vercel reports the deployment as Ready.
+10. Open the generated URL, for example `https://your-project.vercel.app`.
+
+If the Vercel project is created from the repository root instead of `frontend`, the root `vercel.json` builds `frontend` and serves `frontend/dist`. Prefer Root Directory `frontend`.
+
+CLI alternative, after `npx vercel login`:
+
+```bash
+cd frontend
+npx vercel --prod
+```
+
+Set the same two `VITE_` variables in the Vercel project before expecting login to work.
+
+## 4. Point Supabase Auth at the Vercel URL
+
+In the Supabase dashboard, open **Authentication → URL Configuration**.
+
+1. Set **Site URL** to the Vercel production URL, for example `https://your-project.vercel.app`.
+2. Add redirect URLs:
+   - `https://your-project.vercel.app`
+   - `https://your-project.vercel.app/**`
+   - `http://localhost:5173`
+   - `http://localhost:5173/**`
+3. Keep **Authentication → Providers → Email** enabled.
+4. Keep **Allow new users to sign up** disabled.
+5. Keep anonymous sign-ins disabled.
+
+The first administrator must already exist in Auth and in `public.admins`.
+
+## 5. Verify the production URL
+
+1. Open the Vercel URL.
+2. Confirm `/login` loads.
+3. Open `/dashboard`, `/students`, `/cohorts`, and `/sync` while signed out. Each protected path must redirect to `/login`.
+4. Refresh `/login` and a nested path such as `/students`. Vercel must rewrite those routes to `index.html` instead of returning 404.
+5. Sign in with the administrator account.
+6. Refresh the dashboard.
+7. Open Students, a student profile, Cohorts, Reports, and Sync.
+8. Confirm the Sync page shows the latest GitHub Actions result.
+
+## 6. GitHub Actions
+
+Repository secrets must remain:
+
+- `GH_SYNC_TOKEN`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+Manual run:
+
+```bash
+gh workflow run daily-sync.yml --repo weshaan/GitTracker -f mode=incremental
+```
+
+The scheduled job runs at 02:00 AM IST (`cron: 30 20 * * *` UTC). GitHub can delay scheduled workflows.
+
+## 7. After deployment
+
+- Keep backup files in a private directory such as `~/GitTracker-backups`. Do not commit dumps.
+- Recheck Vercel, Supabase, and GitHub Actions after the first production login.
+- If the Vercel URL changes, update the Supabase Site URL and redirect URLs.

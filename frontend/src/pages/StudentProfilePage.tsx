@@ -27,6 +27,7 @@ import { aggregateSnapshotsByDate } from "@/lib/charts"
 import { downloadCsv } from "@/lib/csv"
 import { formatUtcDate, formatUtcDateTime } from "@/lib/dates"
 import { classifyPullRequest, sumSnapshots } from "@/lib/metrics"
+import { paginate } from "@/lib/pagination"
 import {
   commitHistoryCsv,
   issueHistoryCsv,
@@ -37,6 +38,7 @@ import {
 import { studentDisplayName, unwrapSyncState } from "@/lib/students"
 import { listCohorts } from "@/services/cohorts"
 import {
+  countStudentPullRequestStates,
   listAllIssues,
   listAllPullRequests,
   listCommits,
@@ -45,7 +47,6 @@ import {
   listPullRequests,
   listReviewsGiven,
   listReviewsReceived,
-  listStudentPullRequestStates,
 } from "@/services/contributions"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
@@ -61,6 +62,7 @@ export function StudentProfilePage() {
   const [issuePage, setIssuePage] = useState(1)
   const [commitPage, setCommitPage] = useState(1)
   const [reviewPage, setReviewPage] = useState(1)
+  const [reviewReceivedPage, setReviewReceivedPage] = useState(1)
 
   const state = useAsync(async () => {
     if (!studentId) {
@@ -81,7 +83,7 @@ export function StudentProfilePage() {
       commits,
       reviewsGiven,
       reviewsReceived,
-      allPullRequests,
+      pullRequestCounts,
       contributed,
     ] = await Promise.all([
       listCohorts(),
@@ -92,8 +94,9 @@ export function StudentProfilePage() {
         studentIds: [student.id],
         repositoryId: filters.repositoryId,
         range,
-        page: 1,
-        pageSize: 1000,
+        page: prPage,
+        pageSize: PAGE_SIZE,
+        classification: prFilter,
       }),
       listIssues({
         studentIds: [student.id],
@@ -117,7 +120,7 @@ export function StudentProfilePage() {
         pageSize: PAGE_SIZE,
       }),
       listReviewsReceived(student.id, range),
-      listStudentPullRequestStates(student.id),
+      countStudentPullRequestStates(student.id),
       listContributedRepositories(student.id),
     ])
 
@@ -127,15 +130,15 @@ export function StudentProfilePage() {
       students,
       repositories,
       snapshots,
-      pullRequests: pullRequests.rows,
+      pullRequests,
       issues,
       commits,
       reviewsGiven,
       reviewsReceived,
-      allPullRequests,
+      pullRequestCounts,
       contributed,
     }
-  }, `${studentId}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${issuePage}-${commitPage}-${reviewPage}`)
+  }, `${studentId}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
 
   if (state.status === "loading") {
     return (
@@ -166,13 +169,11 @@ export function StudentProfilePage() {
   const syncState = unwrapSyncState(student.student_sync_states)
   const synced = Boolean(syncState?.last_successful_sync_at)
   const totals = sumSnapshots(state.data.snapshots)
-  const openPrs = state.data.allPullRequests.filter((row) => classifyPullRequest(row) === "open").length
-  const mergedPrs = state.data.allPullRequests.filter((row) => classifyPullRequest(row) === "merged").length
-  const closedPrs = state.data.allPullRequests.filter((row) => classifyPullRequest(row) === "closed").length
-  const filteredPrs = state.data.pullRequests.filter((row) =>
-    prFilter === "all" ? true : classifyPullRequest(row) === prFilter,
-  )
-  const pagedPrs = filteredPrs.slice((prPage - 1) * PAGE_SIZE, prPage * PAGE_SIZE)
+  const openPrs = state.data.pullRequestCounts.open
+  const mergedPrs = state.data.pullRequestCounts.merged
+  const closedPrs = state.data.pullRequestCounts.closed
+  const pagedPrs = state.data.pullRequests.rows
+  const pagedReviewsReceived = paginate(state.data.reviewsReceived, reviewReceivedPage, PAGE_SIZE)
   const profileUrl = student.profile_url ?? `https://github.com/${student.github_username}`
 
   return (
@@ -313,7 +314,7 @@ export function StudentProfilePage() {
               Export PRs
             </Button>
           </div>
-          {filteredPrs.length === 0 ? (
+          {state.data.pullRequests.total === 0 ? (
             <EmptyState title="No contributions found" description="No pull requests match the current filters." />
           ) : (
             <>
@@ -347,7 +348,7 @@ export function StudentProfilePage() {
                   ))}
                 </TableBody>
               </Table>
-              <PaginationBar page={prPage} pageSize={PAGE_SIZE} total={filteredPrs.length} onPageChange={setPrPage} />
+              <PaginationBar page={prPage} pageSize={PAGE_SIZE} total={state.data.pullRequests.total} onPageChange={setPrPage} />
             </>
           )}
         </TabsContent>
@@ -514,6 +515,56 @@ export function StudentProfilePage() {
                 pageSize={PAGE_SIZE}
                 total={state.data.reviewsGiven.total}
                 onPageChange={setReviewPage}
+              />
+            </>
+          )}
+          {state.data.reviewsReceived.length === 0 ? (
+            <EmptyState
+              title="No reviews received"
+              description="No stored reviews from other authors match the current date range."
+            />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Associated PR</TableHead>
+                    <TableHead>Repository</TableHead>
+                    <TableHead>Review state</TableHead>
+                    <TableHead>Submitted</TableHead>
+                    <TableHead>GitHub</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pagedReviewsReceived.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="max-w-xs truncate">{row.pull_requests?.title ?? "—"}</TableCell>
+                      <TableCell>{row.pull_requests?.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell>{row.state}</TableCell>
+                      <TableCell>{formatUtcDateTime(row.submitted_at)}</TableCell>
+                      <TableCell>
+                        {row.html_url || row.pull_requests?.html_url ? (
+                          <a
+                            href={row.html_url ?? row.pull_requests?.html_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline-offset-4 hover:underline"
+                          >
+                            Open
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <PaginationBar
+                page={reviewReceivedPage}
+                pageSize={PAGE_SIZE}
+                total={state.data.reviewsReceived.length}
+                onPageChange={setReviewReceivedPage}
               />
             </>
           )}

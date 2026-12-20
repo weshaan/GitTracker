@@ -20,6 +20,12 @@ github-sync/.pytest_cache/
 __pycache__/
 *.pyc
 
+# Database backups and dumps must stay out of the public repository
+backups/
+*.dump
+*.sql.gz
+*.backup
+
 # Logs
 logs
 *.log

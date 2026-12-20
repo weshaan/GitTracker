@@ -15,6 +15,14 @@ describe("CSV exports", () => {
     expect(parsed.rows[0]?.note).toBe("line1\nline2")
   })
 
+  it("neutralizes spreadsheet formula prefixes in exported cells", () => {
+    const csv = toCsv(["title"], [["=CMD()"], ["+1+1"], ["-2+3"], ["@SUM(A1)"]])
+    expect(csv).toContain("'=CMD()")
+    expect(csv).toContain("'+1+1")
+    expect(csv).toContain("'-2+3")
+    expect(csv).toContain("'@SUM(A1)")
+  })
+
   it("exports unsynchronized students without inventing zero metrics", () => {
     const row = {
       student: {
