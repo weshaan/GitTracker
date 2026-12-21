@@ -20,7 +20,7 @@ import {
 } from "@/lib/reports"
 import { buildStudentActivityRowsFromRecords } from "@/lib/gsoc-metrics"
 import { scopedStudents } from "@/lib/scope"
-import { buildStudentActivityRows } from "@/lib/students"
+import { buildStudentActivityRows, studentLabelWithUsername } from "@/lib/students"
 import { listCohorts } from "@/services/cohorts"
 import { listAllIssues, listAllPullRequests, listContributionRecords } from "@/services/contributions"
 import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
@@ -164,7 +164,7 @@ export function ReportsPage() {
               <CardTitle>Individual student report</CardTitle>
               <CardDescription>
                 {selectedStudent
-                  ? `Daily snapshot rows for ${selectedStudent.github_username}.`
+                  ? `Daily snapshot rows for ${studentLabelWithUsername(selectedStudent)}.`
                   : "Select a student in the filters to export an individual report."}
               </CardDescription>
             </CardHeader>

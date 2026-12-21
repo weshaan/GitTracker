@@ -46,6 +46,7 @@ describe("SyncPage", () => {
         cohort_id: "c1",
         github_username: "ghost",
         github_user_id: null,
+        full_name: "Ghost Student",
         github_name: "Ghost",
         avatar_url: null,
         profile_url: null,

@@ -1,13 +1,19 @@
-import { parseEnrolledAt, validateEnrollmentInput, type EnrollmentInput } from "@/lib/enrollment"
+import {
+  normalizeStudentName,
+  parseEnrolledAt,
+  validateEnrollmentInput,
+  type EnrollmentInput,
+} from "@/lib/enrollment"
 import { normalizeGithubUsername } from "@/lib/github-username"
 import { fetchAllRows, firstRelation, throwIfError } from "@/lib/query"
 import { requireSupabase } from "@/lib/supabase"
 import type { Cohort, Student, StudentSyncState, StudentWithRelations } from "@/types/database"
 
 const STUDENT_SELECT =
-  "id, cohort_id, github_username, github_user_id, github_name, avatar_url, profile_url, is_active, enrolled_at, created_at, updated_at, cohorts(id, name, is_active), student_sync_states(student_id, last_synced_at, last_successful_sync_at, status, error_message, retry_count)"
+  "id, cohort_id, github_username, github_user_id, full_name, github_name, avatar_url, profile_url, is_active, enrolled_at, created_at, updated_at, cohorts(id, name, is_active), student_sync_states(student_id, last_synced_at, last_successful_sync_at, status, error_message, retry_count)"
 
 export type StudentUpdateInput = {
+  fullName: string
   githubUsername: string
   cohortId: string
   enrolledAt: string
@@ -51,7 +57,7 @@ export async function findStudentByUsername(username: string): Promise<Student |
   const { data, error } = await client
     .from("students")
     .select(
-      "id, cohort_id, github_username, github_user_id, github_name, avatar_url, profile_url, is_active, enrolled_at, created_at, updated_at",
+      "id, cohort_id, github_username, github_user_id, full_name, github_name, avatar_url, profile_url, is_active, enrolled_at, created_at, updated_at",
     )
     .ilike("github_username", normalizeGithubUsername(username))
     .maybeSingle()
@@ -74,6 +80,7 @@ export async function enrollStudent(
   const { data, error } = await client
     .from("students")
     .insert({
+      full_name: normalizeStudentName(input.fullName),
       github_username: username,
       cohort_id: input.cohortId,
       enrolled_at: enrolled.iso ?? new Date().toISOString(),
@@ -101,6 +108,7 @@ export async function updateStudent(
 ): Promise<StudentWithRelations> {
   const validationError = validateEnrollmentInput(
     {
+      fullName: input.fullName,
       githubUsername: input.githubUsername,
       cohortId: input.cohortId,
       enrolledAt: input.enrolledAt,
@@ -119,6 +127,7 @@ export async function updateStudent(
   const { data, error } = await client
     .from("students")
     .update({
+      full_name: normalizeStudentName(input.fullName),
       github_username: username,
       cohort_id: input.cohortId,
       enrolled_at: enrolled.iso ?? input.enrolledAt,
@@ -147,7 +156,7 @@ export async function updateStudent(
 }
 
 export async function importStudents(
-  rows: Array<{ githubUsername: string; cohortId: string; enrolledAt: string }>,
+  rows: Array<{ fullName: string; githubUsername: string; cohortId: string; enrolledAt: string }>,
 ): Promise<{ succeeded: string[]; failed: Array<{ username: string; error: string }> }> {
   const succeeded: string[] = []
   const failed: Array<{ username: string; error: string }> = []
@@ -157,6 +166,7 @@ export async function importStudents(
     try {
       await enrollStudent(
         {
+          fullName: row.fullName,
           githubUsername: row.githubUsername,
           cohortId: row.cohortId,
           enrolledAt: row.enrolledAt,

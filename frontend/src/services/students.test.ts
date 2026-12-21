@@ -19,7 +19,7 @@ describe("student enrollment service", () => {
 
   it("rejects duplicate usernames before writing", async () => {
     await expect(
-      enrollStudent({ githubUsername: "octocat", cohortId: "c1" }, ["octocat"]),
+      enrollStudent({ fullName: "The Octocat", githubUsername: "octocat", cohortId: "c1" }, ["octocat"]),
     ).rejects.toThrow("already enrolled")
     expect(from).not.toHaveBeenCalled()
   })
@@ -32,9 +32,10 @@ describe("student enrollment service", () => {
     insert.mockReturnValue({ select: () => ({ single }) })
     from.mockReturnValue({ insert })
 
-    await enrollStudent({ githubUsername: "octocat", cohortId: "c1" }, [])
+    await enrollStudent({ fullName: "The Octocat", githubUsername: "octocat", cohortId: "c1" }, [])
     expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({
+        full_name: "The Octocat",
         github_username: "octocat",
         cohort_id: "c1",
         profile_url: "https://github.com/octocat",
@@ -54,6 +55,7 @@ describe("student enrollment service", () => {
     await updateStudent(
       "s1",
       {
+        fullName: "The Octocat",
         githubUsername: "octocat",
         cohortId: "c1",
         enrolledAt: "2026-01-01",

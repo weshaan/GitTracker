@@ -135,6 +135,7 @@ export function StudentsPage() {
       if (formMode === "create") {
         await enrollStudent(
           {
+            fullName: values.fullName,
             githubUsername: values.githubUsername,
             cohortId: values.cohortId,
             enrolledAt: values.enrolledAt,
@@ -176,6 +177,7 @@ export function StudentsPage() {
         }))
       const result = await importStudents(
         validRows.map((row) => ({
+          fullName: row.fullName,
           githubUsername: row.githubUsername,
           cohortId: cohortByName.get(row.cohortName.toLowerCase()) ?? "",
           enrolledAt: row.enrolledAt,
@@ -272,7 +274,7 @@ export function StudentsPage() {
               setSearch(event.target.value)
               setPage(1)
             }}
-            placeholder="Name or GitHub username"
+            placeholder="Student name or GitHub username"
           />
         </label>
         <FilterSelect
@@ -333,7 +335,7 @@ export function StudentsPage() {
       {state.data.students.length === 0 ? (
         <EmptyState
           title="No students enrolled"
-          description="Add a student by GitHub username or import a CSV file."
+          description="Add a student by name and GitHub username, or import a CSV file."
         />
       ) : rows.length === 0 ? (
         <EmptyState title="No matching students" description="Adjust search or filters." />

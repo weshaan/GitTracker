@@ -59,6 +59,15 @@ describe("RLS-protected data access", () => {
     expect(migration).toContain("ADD COLUMN IF NOT EXISTS verified_owners text[]")
   })
 
+  it("stores administrator-entered student names separately from GitHub profile names", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261221100000_student_full_name.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("ADD COLUMN IF NOT EXISTS full_name text")
+    expect(migration).toContain("students_full_name_not_blank")
+  })
+
   it("does not place a service-role key in frontend source", () => {
     const envSource = readFileSync(path.join(repoRoot, "frontend/src/lib/env.ts"), "utf8")
     const supabaseSource = readFileSync(path.join(repoRoot, "frontend/src/lib/supabase.ts"), "utf8")

@@ -2,6 +2,7 @@ import { FilterSelect } from "@/components/filters/FilterSelect"
 import { Input } from "@/components/ui/input"
 import { useFilters } from "@/hooks/filter-context"
 import type { DatePreset } from "@/lib/dates"
+import { studentLabelWithUsername } from "@/lib/students"
 import type { Cohort, Repository, StudentWithRelations } from "@/types/database"
 
 type DashboardFiltersProps = {
@@ -93,7 +94,7 @@ export function DashboardFilters({
               { value: "all", label: "All students" },
               ...visibleStudents.map((student) => ({
                 value: student.id,
-                label: student.github_username,
+                label: studentLabelWithUsername(student),
               })),
             ]}
           />

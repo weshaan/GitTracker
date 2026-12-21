@@ -94,6 +94,7 @@ describe("student profile data loading", () => {
       cohort_id: "c1",
       github_username: "octocat",
       github_user_id: 1,
+      full_name: "Ada Lovelace",
       github_name: "The Octocat",
       avatar_url: null,
       profile_url: "https://github.com/octocat",
@@ -124,7 +125,7 @@ describe("student profile data loading", () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole("heading", { name: "The Octocat", level: 2 })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Ada Lovelace", level: 2 })).toBeInTheDocument()
     expect(screen.getByText(/@octocat/)).toBeInTheDocument()
     expect(screen.getByText("GitHub profile")).toBeInTheDocument()
   })

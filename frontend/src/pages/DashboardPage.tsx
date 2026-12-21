@@ -8,6 +8,7 @@ import { TrendCharts } from "@/components/dashboard/TrendCharts"
 import { DashboardFilters } from "@/components/filters/DashboardFilters"
 import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
 import { FilterSelect } from "@/components/filters/FilterSelect"
+import { GithubLink } from "@/components/layout/GithubLink"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
@@ -435,7 +436,7 @@ export function DashboardPage() {
                   setSearch(event.target.value)
                   setStudentPage(1)
                 }}
-                placeholder="Name or GitHub username"
+                placeholder="Student name or GitHub username"
               />
             </label>
             <FilterSelect
@@ -587,12 +588,21 @@ export function DashboardPage() {
                 <TableBody>
                   {pagedActivity.map((event) => (
                     <TableRow key={event.id}>
-                      <TableCell>{event.studentName}</TableCell>
+                      <TableCell>
+                        <div>{event.studentName}</div>
+                        {event.githubUsername ? (
+                          <div className="text-xs text-muted-foreground">{event.githubUsername}</div>
+                        ) : null}
+                      </TableCell>
                       <TableCell>
                         <ActivityTypeBadge type={event.type} />
                       </TableCell>
-                      <TableCell>{event.repository}</TableCell>
-                      <TableCell className="max-w-xs truncate">{event.title}</TableCell>
+                      <TableCell>
+                        <GithubLink href={event.repositoryUrl}>{event.repository}</GithubLink>
+                      </TableCell>
+                      <TableCell className="max-w-xs truncate">
+                        <GithubLink href={event.htmlUrl}>{event.title}</GithubLink>
+                      </TableCell>
                       <TableCell>{formatUtcDateTime(event.occurredAt)}</TableCell>
                       <TableCell>
                         {event.htmlUrl ? (
@@ -643,7 +653,9 @@ export function DashboardPage() {
               <TableBody>
                 {data.classification.gsocRepositories.map((repository) => (
                   <TableRow key={repository.id}>
-                    <TableCell>{repository.full_name}</TableCell>
+                    <TableCell>
+                      <GithubLink href={repository.html_url}>{repository.full_name}</GithubLink>
+                    </TableCell>
                     <TableCell>{repository.owner}</TableCell>
                     <TableCell>
                       <a

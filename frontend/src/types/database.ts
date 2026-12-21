@@ -13,6 +13,7 @@ export type Student = {
   cohort_id: string
   github_username: string
   github_user_id: number | null
+  full_name: string | null
   github_name: string | null
   avatar_url: string | null
   profile_url: string | null

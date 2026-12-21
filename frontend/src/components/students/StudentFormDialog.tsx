@@ -23,6 +23,7 @@ import {
 import type { Cohort, StudentWithRelations } from "@/types/database"
 
 export type StudentFormValues = {
+  fullName: string
   githubUsername: string
   cohortId: string
   enrolledAt: string
@@ -45,6 +46,7 @@ function initialValues(
   student?: StudentWithRelations | null,
 ): StudentFormValues {
   return {
+    fullName: student?.full_name ?? "",
     githubUsername: student?.github_username ?? "",
     cohortId: student?.cohort_id ?? cohorts[0]?.id ?? "",
     enrolledAt: (student?.enrolled_at ?? new Date().toISOString()).slice(0, 10),
@@ -74,7 +76,7 @@ function StudentFormFields({
         <DialogTitle>{mode === "create" ? "Add student" : "Edit student"}</DialogTitle>
         <DialogDescription>
           {mode === "create"
-            ? "Enrollment stores the GitHub username in Supabase. Profile validation happens during the next synchronization. GitHub tokens are never sent from the browser."
+            ? "Enrollment stores the student name and GitHub username in Supabase. Profile validation happens during the next synchronization. GitHub tokens are never sent from the browser."
             : "Historical contribution records stay attached to this student if the username changes or the student is deactivated."}
         </DialogDescription>
       </DialogHeader>
@@ -90,6 +92,17 @@ function StudentFormFields({
           <AlertDescription>Create a cohort before enrolling students.</AlertDescription>
         </Alert>
       ) : null}
+      <div className="space-y-2">
+        <Label htmlFor="student-name">Student name</Label>
+        <Input
+          id="student-name"
+          value={values.fullName}
+          onChange={(event) =>
+            setValues((current) => ({ ...current, fullName: event.target.value }))
+          }
+          required
+        />
+      </div>
       <div className="space-y-2">
         <Label htmlFor="github-username">GitHub username</Label>
         <Input

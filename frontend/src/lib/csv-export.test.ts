@@ -26,6 +26,7 @@ describe("CSV exports", () => {
   it("exports unsynchronized students without inventing zero metrics", () => {
     const row = {
       student: {
+        full_name: "Ada Lovelace",
         github_name: null,
         github_username: "octocat",
         is_active: true,
@@ -44,6 +45,7 @@ describe("CSV exports", () => {
       synced: false,
     } as StudentActivityRow
     const csv = studentSummaryCsv([row])
+    expect(csv).toContain("Ada Lovelace")
     expect(csv).toContain("octocat")
     expect(csv.split("\n")[1]).toContain(",unsynced,false")
     expect(csv.split("\n")[1]?.split(",")[4]).toBe("")

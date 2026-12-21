@@ -7,6 +7,7 @@ export type ActivityEvent = {
   githubUsername: string
   type: ActivityType
   repository: string
+  repositoryUrl: string | null
   title: string
   occurredAt: string
   htmlUrl: string | null

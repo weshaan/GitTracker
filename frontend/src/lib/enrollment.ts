@@ -1,9 +1,15 @@
 import { parseCsv } from "@/lib/csv"
 import { normalizeGithubUsername, validateGithubUsername } from "@/lib/github-username"
 
-export const CSV_ENROLLMENT_HEADERS = ["github_username", "cohort_name", "enrolled_at"] as const
+export const CSV_ENROLLMENT_HEADERS = [
+  "student_name",
+  "github_username",
+  "cohort_name",
+  "enrolled_at",
+] as const
 
 export type EnrollmentInput = {
+  fullName: string
   githubUsername: string
   cohortId: string
   enrolledAt?: string
@@ -11,11 +17,27 @@ export type EnrollmentInput = {
 
 export type CsvPreviewRow = {
   line: number
+  fullName: string
   githubUsername: string
   cohortName: string
   enrolledAt: string
   errors: string[]
   valid: boolean
+}
+
+export function normalizeStudentName(value: string): string {
+  return value.trim().replace(/\s+/g, " ")
+}
+
+export function validateStudentName(value: string): string | null {
+  const name = normalizeStudentName(value)
+  if (!name) {
+    return "Student name is required."
+  }
+  if (name.length > 200) {
+    return "Student name must be 200 characters or fewer."
+  }
+  return null
 }
 
 export function parseEnrolledAt(value: string): { iso: string | null; error: string | null } {
@@ -42,6 +64,10 @@ export function validateEnrollmentInput(
   existingUsernames: string[],
   options?: { ignoreUsername?: string },
 ): string | null {
+  const nameError = validateStudentName(input.fullName)
+  if (nameError) {
+    return nameError
+  }
   const usernameError = validateGithubUsername(input.githubUsername)
   if (usernameError) {
     return usernameError
@@ -93,10 +119,15 @@ export function previewCsvEnrollment(
     const normalized = Object.fromEntries(
       Object.entries(row).map(([key, value]) => [key.toLowerCase(), value]),
     )
+    const fullName = normalizeStudentName(normalized.student_name ?? "")
     const githubUsername = (normalized.github_username ?? "").trim()
     const cohortName = (normalized.cohort_name ?? "").trim()
     const enrolledAt = (normalized.enrolled_at ?? "").trim()
     const errors: string[] = []
+    const nameError = validateStudentName(fullName)
+    if (nameError) {
+      errors.push(nameError)
+    }
     const usernameError = validateGithubUsername(githubUsername)
     if (usernameError) {
       errors.push(usernameError)
@@ -126,6 +157,7 @@ export function previewCsvEnrollment(
 
     return {
       line: index + 2,
+      fullName,
       githubUsername,
       cohortName,
       enrolledAt,

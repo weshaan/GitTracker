@@ -190,7 +190,7 @@ After signing in, administrators can:
 
 - View contribution metrics, charts, student activity, and recent events
 - Filter by UTC date range, cohort, student, contribution type, and repository
-- Enroll, edit, deactivate, and CSV-import students
+- Enroll, edit, deactivate, and CSV-import students by student name and GitHub username
 - Open a student profile with paginated pull request, issue, commit, and review history
 - Create and update cohorts without deleting historical records
 - Export CSV reports that respect the current filters

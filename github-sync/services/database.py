@@ -111,6 +111,7 @@ class Database:
         return list(response.data or [])
 
     def update_student_profile(self, student_id: str, profile: dict[str, Any]) -> None:
+        # full_name is administrator-entered and must survive GitHub profile sync.
         payload = {
             "github_username": profile["github_username"],
             "github_user_id": profile["github_user_id"],

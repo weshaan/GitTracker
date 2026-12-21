@@ -45,10 +45,34 @@ export function unwrapSyncState(
 }
 
 export function studentDisplayName(student: {
+  full_name?: string | null
   github_name: string | null
   github_username: string
 }): string {
-  return student.github_name?.trim() || student.github_username
+  return student.full_name?.trim() || student.github_name?.trim() || student.github_username
+}
+
+export function studentLabelWithUsername(student: {
+  full_name?: string | null
+  github_name: string | null
+  github_username: string
+}): string {
+  const name = studentDisplayName(student)
+  if (name.toLowerCase() === student.github_username.toLowerCase()) {
+    return student.github_username
+  }
+  return `${name} (${student.github_username})`
+}
+
+function studentSearchText(student: {
+  full_name?: string | null
+  github_name: string | null
+  github_username: string
+}): string {
+  return [student.full_name, student.github_name, student.github_username]
+    .map((value) => value?.trim().toLowerCase() ?? "")
+    .filter(Boolean)
+    .join(" ")
 }
 
 export function lastActivityDate(snapshots: DailySnapshot[], studentId: string): string | null {
@@ -123,9 +147,7 @@ export function filterStudentRows(
     if (!search) {
       return true
     }
-    const name = studentDisplayName(row.student).toLowerCase()
-    const username = row.student.github_username.toLowerCase()
-    return name.includes(search) || username.includes(search)
+    return studentSearchText(row.student).includes(search)
   })
 }
 

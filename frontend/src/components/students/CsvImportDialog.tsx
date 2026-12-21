@@ -69,7 +69,7 @@ export function CsvImportDialog({
         <DialogHeader>
           <DialogTitle>Import students from CSV</DialogTitle>
           <DialogDescription>
-            Required columns: github_username, cohort_name, enrolled_at. Invalid rows stay visible and are not imported.
+            Required columns: student_name, github_username, cohort_name, enrolled_at. Invalid rows stay visible and are not imported.
           </DialogDescription>
         </DialogHeader>
         <Input
@@ -94,6 +94,7 @@ export function CsvImportDialog({
               <TableHeader>
                 <TableRow>
                   <TableHead>Line</TableHead>
+                  <TableHead>Student name</TableHead>
                   <TableHead>Username</TableHead>
                   <TableHead>Cohort</TableHead>
                   <TableHead>Enrolled</TableHead>
@@ -104,6 +105,7 @@ export function CsvImportDialog({
                 {rows.map((row) => (
                   <TableRow key={`${row.line}-${row.githubUsername}`}>
                     <TableCell>{row.line}</TableCell>
+                    <TableCell>{row.fullName || "—"}</TableCell>
                     <TableCell>{row.githubUsername || "—"}</TableCell>
                     <TableCell>{row.cohortName || "—"}</TableCell>
                     <TableCell>{row.enrolledAt || "—"}</TableCell>

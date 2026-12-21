@@ -12,6 +12,7 @@ function student(
 ): StudentWithRelations {
   return {
     github_user_id: 1,
+    full_name: overrides.full_name ?? overrides.github_username,
     github_name: overrides.github_username,
     avatar_url: null,
     profile_url: null,
@@ -66,10 +67,17 @@ const snapshots: DailySnapshot[] = [
 describe("student search, cohort filtering, and sorting", () => {
   const rows = buildStudentActivityRows(
     [
-      student({ id: "a", github_username: "octocat", github_name: "The Octocat", cohort_id: "c1" }),
+      student({
+        id: "a",
+        github_username: "octocat",
+        full_name: "Ada Lovelace",
+        github_name: "The Octocat",
+        cohort_id: "c1",
+      }),
       student({
         id: "b",
         github_username: "hubot",
+        full_name: "Grace Hopper",
         github_name: "Hubot",
         cohort_id: "c2",
         is_active: false,
@@ -79,7 +87,15 @@ describe("student search, cohort filtering, and sorting", () => {
     snapshots,
   )
 
-  it("searches by name or username", () => {
+  it("searches by student name or username", () => {
+    expect(
+      filterStudentRows(rows, {
+        search: "ada",
+        cohortId: "all",
+        active: "all",
+        activity: "all",
+      }).map((row) => row.student.github_username),
+    ).toEqual(["octocat"])
     expect(
       filterStudentRows(rows, {
         search: "octo",

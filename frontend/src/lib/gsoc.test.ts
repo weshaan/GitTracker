@@ -77,6 +77,7 @@ function student(id: string): StudentWithRelations {
     cohort_id: "c1",
     github_username: id,
     github_user_id: 1,
+    full_name: id,
     github_name: id,
     avatar_url: null,
     profile_url: null,

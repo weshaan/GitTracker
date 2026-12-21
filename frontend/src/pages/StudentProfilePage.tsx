@@ -6,6 +6,7 @@ import { TrendCharts } from "@/components/dashboard/TrendCharts"
 import { DashboardFilters } from "@/components/filters/DashboardFilters"
 import { FilterSelect } from "@/components/filters/FilterSelect"
 import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
+import { GithubLink } from "@/components/layout/GithubLink"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
@@ -405,8 +406,12 @@ export function StudentProfilePage() {
                 <TableBody>
                   {pagedPrs.map((row) => (
                     <TableRow key={row.id}>
-                      <TableCell className="max-w-xs truncate">{row.title}</TableCell>
-                      <TableCell>{row.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell className="max-w-xs truncate">
+                        <GithubLink href={row.html_url}>{row.title}</GithubLink>
+                      </TableCell>
+                      <TableCell>
+                        <GithubLink href={row.repositories?.html_url}>{row.repositories?.full_name ?? "—"}</GithubLink>
+                      </TableCell>
                       <TableCell>{classifyPullRequest(row)}</TableCell>
                       <TableCell>{row.is_merged ? "Yes" : "No"}</TableCell>
                       <TableCell>{formatUtcDateTime(row.created_at_github)}</TableCell>
@@ -461,8 +466,12 @@ export function StudentProfilePage() {
                 <TableBody>
                   {state.data.issues.rows.map((row) => (
                     <TableRow key={row.id}>
-                      <TableCell className="max-w-xs truncate">{row.title}</TableCell>
-                      <TableCell>{row.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell className="max-w-xs truncate">
+                        <GithubLink href={row.html_url}>{row.title}</GithubLink>
+                      </TableCell>
+                      <TableCell>
+                        <GithubLink href={row.repositories?.html_url}>{row.repositories?.full_name ?? "—"}</GithubLink>
+                      </TableCell>
                       <TableCell>{row.state}</TableCell>
                       <TableCell>{formatUtcDateTime(row.created_at_github)}</TableCell>
                       <TableCell>{formatUtcDateTime(row.closed_at)}</TableCell>
@@ -511,9 +520,15 @@ export function StudentProfilePage() {
                 <TableBody>
                   {state.data.commits.rows.map((row) => (
                     <TableRow key={row.id}>
-                      <TableCell className="max-w-xs truncate">{row.message.split("\n")[0]}</TableCell>
-                      <TableCell>{row.repositories?.full_name ?? "—"}</TableCell>
-                      <TableCell className="font-mono text-xs">{row.github_sha.slice(0, 7)}</TableCell>
+                      <TableCell className="max-w-xs truncate">
+                        <GithubLink href={row.html_url}>{row.message.split("\n")[0]}</GithubLink>
+                      </TableCell>
+                      <TableCell>
+                        <GithubLink href={row.repositories?.html_url}>{row.repositories?.full_name ?? "—"}</GithubLink>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        <GithubLink href={row.html_url}>{row.github_sha.slice(0, 7)}</GithubLink>
+                      </TableCell>
                       <TableCell>{formatUtcDateTime(row.authored_at)}</TableCell>
                       <TableCell>
                         <a href={row.html_url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
@@ -563,8 +578,16 @@ export function StudentProfilePage() {
                 <TableBody>
                   {state.data.reviewsGiven.rows.map((row) => (
                     <TableRow key={row.id}>
-                      <TableCell className="max-w-xs truncate">{row.pull_requests?.title ?? "—"}</TableCell>
-                      <TableCell>{row.pull_requests?.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell className="max-w-xs truncate">
+                        <GithubLink href={row.pull_requests?.html_url ?? row.html_url}>
+                          {row.pull_requests?.title ?? "—"}
+                        </GithubLink>
+                      </TableCell>
+                      <TableCell>
+                        <GithubLink href={row.pull_requests?.repositories?.html_url}>
+                          {row.pull_requests?.repositories?.full_name ?? "—"}
+                        </GithubLink>
+                      </TableCell>
                       <TableCell>{row.state}</TableCell>
                       <TableCell>{formatUtcDateTime(row.submitted_at)}</TableCell>
                       <TableCell>
@@ -613,8 +636,16 @@ export function StudentProfilePage() {
                 <TableBody>
                   {pagedReviewsReceived.map((row) => (
                     <TableRow key={row.id}>
-                      <TableCell className="max-w-xs truncate">{row.pull_requests?.title ?? "—"}</TableCell>
-                      <TableCell>{row.pull_requests?.repositories?.full_name ?? "—"}</TableCell>
+                      <TableCell className="max-w-xs truncate">
+                        <GithubLink href={row.pull_requests?.html_url ?? row.html_url}>
+                          {row.pull_requests?.title ?? "—"}
+                        </GithubLink>
+                      </TableCell>
+                      <TableCell>
+                        <GithubLink href={row.pull_requests?.repositories?.html_url}>
+                          {row.pull_requests?.repositories?.full_name ?? "—"}
+                        </GithubLink>
+                      </TableCell>
                       <TableCell>{row.state}</TableCell>
                       <TableCell>{formatUtcDateTime(row.submitted_at)}</TableCell>
                       <TableCell>
@@ -663,7 +694,9 @@ export function StudentProfilePage() {
               <TableBody>
                 {state.data.contributed.map((repository) => (
                   <TableRow key={repository.id}>
-                    <TableCell>{repository.full_name}</TableCell>
+                    <TableCell>
+                      <GithubLink href={repository.html_url}>{repository.full_name}</GithubLink>
+                    </TableCell>
                     <TableCell>{repository.owner}</TableCell>
                     <TableCell className="max-w-sm truncate">{repository.description ?? "—"}</TableCell>
                     <TableCell>
