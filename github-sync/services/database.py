@@ -230,22 +230,58 @@ class Database:
             "html_url": repository["html_url"],
             "description": repository.get("description"),
         }
-        response = self._execute(
-            self.client.table("repositories").upsert(payload, on_conflict="github_repo_id")
-        )
+        existing = self._find_repository_for_upsert(payload)
+        if existing:
+            return self._update_repository_row(str(existing["id"]), payload)
+
+        try:
+            response = self._execute(self.client.table("repositories").insert(payload))
+        except Exception as exc:
+            if not _is_unique_violation(exc):
+                raise
+            existing = self._find_repository_for_upsert(payload)
+            if not existing:
+                raise
+            return self._update_repository_row(str(existing["id"]), payload)
+
         rows = response.data or []
         if rows:
             return str(rows[0]["id"])
-        lookup = self._execute(
-            self.client.table("repositories")
-            .select("id")
-            .eq("github_repo_id", repository["github_repo_id"])
-            .limit(1)
-        )
-        found = lookup.data or []
-        if not found:
+        existing = self._find_repository_for_upsert(payload)
+        if not existing:
             raise RuntimeError(f"Failed to upsert repository {repository['full_name']}")
-        return str(found[0]["id"])
+        return str(existing["id"])
+
+    def _find_repository_for_upsert(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        by_id = self._find_repository(github_repo_id=payload["github_repo_id"])
+        if by_id:
+            return by_id
+        by_full_name = self._find_repository(full_name=payload["full_name"])
+        if by_full_name:
+            return by_full_name
+        return self._find_repository(owner=payload["owner"], name=payload["name"])
+
+    def _find_repository(self, **filters: Any) -> dict[str, Any] | None:
+        query = self.client.table("repositories").select(
+            "id, github_repo_id, owner, name, full_name"
+        )
+        for column, value in filters.items():
+            query = query.eq(column, value)
+        response = self._execute(query.limit(1))
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    def _update_repository_row(self, row_id: str, payload: dict[str, Any]) -> str:
+        stored = self._find_repository(id=row_id)
+        if stored and stored.get("github_repo_id") != payload["github_repo_id"]:
+            logger.info(
+                "Updating repository %s from GitHub ID %s to %s",
+                payload["full_name"],
+                stored.get("github_repo_id"),
+                payload["github_repo_id"],
+            )
+        self._execute(self.client.table("repositories").update(payload).eq("id", row_id))
+        return row_id
 
     def get_pull_request_by_github_id(self, github_pr_id: int) -> dict[str, Any] | None:
         response = self._execute(

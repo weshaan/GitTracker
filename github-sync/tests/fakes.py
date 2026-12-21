@@ -80,7 +80,16 @@ class FakeDatabase:
 
     def upsert_repository(self, repository: dict[str, Any]) -> str:
         existing = self.repositories.get(repository["github_repo_id"])
+        if existing is None:
+            for row in self.repositories.values():
+                if row.get("full_name") == repository["full_name"] or (
+                    row.get("owner") == repository["owner"] and row.get("name") == repository["name"]
+                ):
+                    existing = row
+                    break
         row_id = existing["id"] if existing else self._next_id()
+        if existing and existing.get("github_repo_id") != repository["github_repo_id"]:
+            self.repositories.pop(existing["github_repo_id"], None)
         self.repositories[repository["github_repo_id"]] = {**repository, "id": row_id}
         return row_id
 
