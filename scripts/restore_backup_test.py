@@ -21,6 +21,8 @@ TABLES = [
     "daily_snapshots",
     "sync_runs",
     "student_sync_states",
+    "gsoc_organizations",
+    "gsoc_repositories",
 ]
 
 

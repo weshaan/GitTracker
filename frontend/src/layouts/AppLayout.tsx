@@ -2,6 +2,7 @@ import { useState } from "react"
 import { NavLink, Outlet } from "react-router-dom"
 import {
   BarChart3,
+  Building2,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -10,6 +11,7 @@ import {
   Users,
 } from "lucide-react"
 
+import { GsocModeToggle } from "@/components/gsoc/GsocModeToggle"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -20,6 +22,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { FilterProvider } from "@/hooks/FilterProvider"
+import { GsocModeProvider } from "@/hooks/GsocModeProvider"
 import { useAuth } from "@/hooks/auth-context"
 
 const navItems = [
@@ -27,6 +30,7 @@ const navItems = [
   { to: "/students", label: "Students", icon: Users },
   { to: "/cohorts", label: "Cohorts", icon: FolderKanban },
   { to: "/reports", label: "Reports", icon: BarChart3 },
+  { to: "/gsoc-organizations", label: "GSoC organisations", icon: Building2 },
   { to: "/sync", label: "Sync", icon: RefreshCw },
 ]
 
@@ -74,6 +78,7 @@ export function AppLayout() {
 
   return (
     <FilterProvider>
+      <GsocModeProvider>
       <div className="flex min-h-svh bg-muted/30">
         <aside className="hidden w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex">
           <Brand />
@@ -117,6 +122,7 @@ export function AppLayout() {
               </div>
             </div>
             <div className="flex items-center gap-3">
+              <GsocModeToggle />
               <p className="hidden truncate text-xs text-muted-foreground sm:block">{user?.email}</p>
               <Button
                 variant="outline"
@@ -135,6 +141,7 @@ export function AppLayout() {
           </main>
         </div>
       </div>
+      </GsocModeProvider>
     </FilterProvider>
   )
 }

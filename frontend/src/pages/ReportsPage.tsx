@@ -1,4 +1,5 @@
 import { DashboardFilters } from "@/components/filters/DashboardFilters"
+import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
@@ -6,6 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useFilters } from "@/hooks/filter-context"
+import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
 import { downloadCsv } from "@/lib/csv"
 import {
@@ -16,16 +18,19 @@ import {
   studentReportCsv,
   studentSummaryCsv,
 } from "@/lib/reports"
+import { buildStudentActivityRowsFromRecords } from "@/lib/gsoc-metrics"
 import { scopedStudents } from "@/lib/scope"
 import { buildStudentActivityRows } from "@/lib/students"
 import { listCohorts } from "@/services/cohorts"
-import { listAllIssues, listAllPullRequests } from "@/services/contributions"
+import { listAllIssues, listAllPullRequests, listContributionRecords } from "@/services/contributions"
+import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
 import { listRepositories } from "@/services/repositories"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
 import { listStudents } from "@/services/students"
 
 export function ReportsPage() {
   const { filters } = useFilters()
+  const { gsocMode } = useGsocMode()
   const state = useAsync(async () => {
     const [cohorts, students, repositories] = await Promise.all([
       listCohorts(),
@@ -34,22 +39,46 @@ export function ReportsPage() {
     ])
     const scoped = scopedStudents(students, filters)
     const studentIds = scoped.map((student) => student.id)
-    const [snapshots, lifetimeSnapshots, pullRequests, issues] = await Promise.all([
-      listSnapshots({ range: filters.dateRange, studentIds }),
-      listLifetimeActivitySnapshots(studentIds),
+    const classification = gsocMode ? await loadGsocClassification() : null
+    const repositoryIds = scopedRepositoryIds(gsocMode, classification, filters.repositoryId)
+    const [snapshots, lifetimeSnapshots, pullRequests, issues, records] = await Promise.all([
+      gsocMode ? Promise.resolve([]) : listSnapshots({ range: filters.dateRange, studentIds }),
+      gsocMode ? Promise.resolve([]) : listLifetimeActivitySnapshots(studentIds),
       listAllPullRequests({
         studentIds,
         repositoryId: filters.repositoryId,
+        repositoryIds,
         range: filters.dateRange,
       }),
       listAllIssues({
         studentIds,
         repositoryId: filters.repositoryId,
+        repositoryIds,
         range: filters.dateRange,
       }),
+      gsocMode
+        ? listContributionRecords({
+            studentIds,
+            repositoryId: filters.repositoryId,
+            repositoryIds,
+            range: filters.dateRange,
+          })
+        : Promise.resolve(null),
     ])
-    return { cohorts, students, repositories, scoped, snapshots, lifetimeSnapshots, pullRequests, issues }
-  }, JSON.stringify(filters))
+    return {
+      cohorts,
+      students,
+      repositories: gsocMode ? (classification?.gsocRepositories ?? []) : repositories,
+      scoped,
+      snapshots,
+      lifetimeSnapshots,
+      pullRequests,
+      issues,
+      records,
+      classification,
+      gsocMode,
+    }
+  }, JSON.stringify({ filters, gsocMode }))
 
   if (state.status === "loading") {
     return (
@@ -69,11 +98,13 @@ export function ReportsPage() {
     )
   }
 
-  const rows = buildStudentActivityRows(
-    state.data.scoped,
-    state.data.snapshots,
-    state.data.lifetimeSnapshots,
-  )
+  const rows = state.data.gsocMode && state.data.records
+    ? buildStudentActivityRowsFromRecords(state.data.scoped, state.data.records)
+    : buildStudentActivityRows(
+        state.data.scoped,
+        state.data.snapshots,
+        state.data.lifetimeSnapshots,
+      )
   const selectedStudent =
     filters.studentId === "all"
       ? null
@@ -87,7 +118,11 @@ export function ReportsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Reports"
-        description="CSV exports use the currently selected date range, cohort, student, and repository filters."
+        description={
+          state.data.gsocMode
+            ? "CSV exports use GSoC-classified activity and the currently selected date range, cohort, student, and repository filters."
+            : "CSV exports use the currently selected date range, cohort, student, and repository filters."
+        }
       />
       <DashboardFilters
         cohorts={state.data.cohorts}
@@ -95,6 +130,14 @@ export function ReportsPage() {
         repositories={state.data.repositories}
         showType={false}
       />
+      {state.data.gsocMode && state.data.classification ? (
+        <GsocScopeNotice
+          organizationCount={state.data.classification.organizations.length}
+          registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
+          verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
+          repositoryCount={state.data.classification.gsocRepositories.length}
+        />
+      ) : null}
 
       {state.data.students.length === 0 ? (
         <EmptyState
@@ -127,7 +170,7 @@ export function ReportsPage() {
             </CardHeader>
             <CardContent>
               <Button
-                disabled={!selectedStudent}
+                disabled={!selectedStudent || state.data.gsocMode}
                 onClick={() => {
                   if (!selectedStudent) {
                     return
@@ -204,10 +247,15 @@ export function ReportsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Contribution activity</CardTitle>
-              <CardDescription>Daily snapshot rows for the selected range and students.</CardDescription>
+              <CardDescription>
+                {state.data.gsocMode
+                  ? "GSoC mode exports student summaries from classified contribution records. Daily snapshot rows stay available when GSoC mode is off."
+                  : "Daily snapshot rows for the selected range and students."}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <Button
+                disabled={state.data.gsocMode}
                 onClick={() =>
                   downloadCsv(
                     "contribution-activity.csv",

@@ -43,6 +43,9 @@ The hosted project already needs these migrations, in filename order:
 - `supabase/migrations/20261220001000_milestone2_sync_compat.sql`
 - `supabase/migrations/20261220100000_milestone3_dashboard_indexes.sql`
 - `supabase/migrations/20261220120000_milestone4_sync_lock.sql`
+- `supabase/migrations/20261220220000_gsoc_organizations.sql`
+- `supabase/migrations/20261220230000_gsoc_repositories.sql`
+- `supabase/migrations/20261221010000_gsoc_verified_owners.sql`
 
 Apply them with the Supabase CLI. Do not paste SQL into the dashboard, and do not reset the production database.
 
@@ -104,7 +107,7 @@ The first administrator must already exist in Auth and in `public.admins`.
 1. Open the Vercel URL.
 2. Confirm `/login` loads.
 3. Open `/dashboard`, `/students`, `/cohorts`, and `/sync` while signed out. Each protected path must redirect to `/login`.
-4. Refresh `/login` and a nested path such as `/students`. Vercel must rewrite those routes to `index.html` instead of returning 404.
+4. Refresh `/login` and a nested path such as `/students`. Vercel must rewrite those routes to `index.html` instead of returning 404. `/gsoc-api/2025.json` must proxy to the GSoC Organizations API so the admin import can run in the browser.
 5. Sign in with the administrator account.
 6. Refresh the dashboard.
 7. Open Students, a student profile, Cohorts, Reports, and Sync.

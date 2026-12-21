@@ -6,6 +6,7 @@ import { MetricCards } from "@/components/dashboard/MetricCards"
 import { StatusBadge } from "@/components/dashboard/StatusBadge"
 import { TrendCharts } from "@/components/dashboard/TrendCharts"
 import { DashboardFilters } from "@/components/filters/DashboardFilters"
+import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
 import { FilterSelect } from "@/components/filters/FilterSelect"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
@@ -24,10 +25,15 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useFilters } from "@/hooks/filter-context"
+import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
 import { aggregateSnapshotsByDate } from "@/lib/charts"
 import { downloadCsv } from "@/lib/csv"
 import { formatUtcDate, formatUtcDateTime, previousRange } from "@/lib/dates"
+import {
+  buildStudentActivityRowsFromRecords,
+  studentsWithActivity,
+} from "@/lib/gsoc-metrics"
 import { CONTRIBUTION_STATUS_HELP, comparisonHint, sumSnapshots } from "@/lib/metrics"
 import { paginate } from "@/lib/pagination"
 import { studentSummaryCsv } from "@/lib/reports"
@@ -43,7 +49,8 @@ import {
 } from "@/lib/students"
 import { listRecentActivity } from "@/services/activity"
 import { listCohorts } from "@/services/cohorts"
-import { listRepositoryScopedRecords } from "@/services/contributions"
+import { listContributionRecords, listRepositoryScopedRecords } from "@/services/contributions"
+import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
 import { listRepositories } from "@/services/repositories"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
 import { listStudents } from "@/services/students"
@@ -55,6 +62,7 @@ const PAGE_SIZE = 10
 export function DashboardPage() {
   const navigate = useNavigate()
   const { filters } = useFilters()
+  const { gsocMode } = useGsocMode()
   const [search, setSearch] = useState("")
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all")
   const [activityFilter, setActivityFilter] = useState<"all" | "unsynced" | "sync_failed" | "none" | "low" | "moderate" | "high">("all")
@@ -63,7 +71,7 @@ export function DashboardPage() {
   const [studentPage, setStudentPage] = useState(1)
   const [activityPage, setActivityPage] = useState(1)
 
-  const queryKey = JSON.stringify(filters)
+  const queryKey = JSON.stringify({ filters, gsocMode })
   const state = useAsync(async () => {
     const [cohorts, students, repositories, latestSync, lastSuccessfulSync] = await Promise.all([
       listCohorts(),
@@ -75,6 +83,60 @@ export function DashboardPage() {
     const scoped = scopedStudents(students, filters)
     const studentIds = scoped.map((student) => student.id)
     const previous = previousRange(filters.dateRange)
+    const classification = gsocMode ? await loadGsocClassification() : null
+    const repositoryIds = scopedRepositoryIds(gsocMode, classification, filters.repositoryId)
+    const visibleRepositories = gsocMode ? (classification?.gsocRepositories ?? []) : repositories
+
+    if (gsocMode) {
+      const currentRecords = await listContributionRecords({
+        studentIds,
+        repositoryId: filters.repositoryId,
+        repositoryIds,
+        range: filters.dateRange,
+      })
+      const previousRecords = previous
+        ? await listContributionRecords({
+            studentIds,
+            repositoryId: filters.repositoryId,
+            repositoryIds,
+            range: previous,
+          })
+        : null
+      const activity = await listRecentActivity({
+        students: scoped,
+        range: filters.dateRange,
+        repositoryId: filters.repositoryId,
+        repositoryIds,
+        contributionType: filters.contributionType,
+      })
+      return {
+        cohorts,
+        students,
+        repositories: visibleRepositories,
+        latestSync,
+        lastSuccessfulSync,
+        scoped,
+        snapshots: [],
+        previousSnapshots: [],
+        lifetimeSnapshots: [],
+        totals: totalsFromRecords(currentRecords),
+        previousTotals: previousRecords ? totalsFromRecords(previousRecords) : null,
+        previousHasData: Boolean(
+          previousRecords &&
+            previousRecords.pullRequests.length +
+              previousRecords.issues.length +
+              previousRecords.commits.length +
+              previousRecords.reviews.length >
+              0,
+        ),
+        trends: trendsFromRecords(currentRecords, filters.dateRange),
+        activity,
+        repositoryScoped: true,
+        records: currentRecords,
+        classification,
+        gsocMode: true,
+      }
+    }
 
     if (filters.repositoryId !== "all") {
       const currentRecords = await listRepositoryScopedRecords({
@@ -116,6 +178,9 @@ export function DashboardPage() {
         trends: trendsFromRecords(currentRecords, filters.dateRange),
         activity,
         repositoryScoped: true,
+        records: currentRecords,
+        classification: null,
+        gsocMode: false,
       }
     }
 
@@ -147,6 +212,9 @@ export function DashboardPage() {
       trends: aggregateSnapshotsByDate(snapshots, filters.dateRange),
       activity,
       repositoryScoped: false,
+      records: null,
+      classification: null,
+      gsocMode: false,
     }
   }, queryKey)
 
@@ -154,11 +222,13 @@ export function DashboardPage() {
     if (!state.data) {
       return []
     }
-    const built = buildStudentActivityRows(
-      state.data.scoped,
-      state.data.snapshots,
-      state.data.lifetimeSnapshots,
-    )
+    const built = state.data.gsocMode && state.data.records
+      ? buildStudentActivityRowsFromRecords(state.data.scoped, state.data.records)
+      : buildStudentActivityRows(
+          state.data.scoped,
+          state.data.snapshots,
+          state.data.lifetimeSnapshots,
+        )
     return sortStudentRows(
       filterStudentRows(built, {
         search,
@@ -195,16 +265,41 @@ export function DashboardPage() {
       ? student.student_sync_states[0]?.last_successful_sync_at
       : student.student_sync_states.last_successful_sync_at),
   ).length
-  const activeContributors = data.repositoryScoped
-    ? "—"
-    : String(
-        data.scoped.filter((student) =>
-          data.snapshots.some((snapshot) => snapshot.student_id === student.id && snapshot.total_activity > 0),
-        ).length,
-      )
+  const activeContributors = data.gsocMode
+    ? String(studentsWithActivity(rows))
+    : data.repositoryScoped
+      ? "—"
+      : String(
+          data.scoped.filter((student) =>
+            data.snapshots.some((snapshot) => snapshot.student_id === student.id && snapshot.total_activity > 0),
+          ).length,
+        )
 
   const previous = data.previousTotals
+  const gsocActiveStudents =
+    data.gsocMode && data.records
+      ? studentsWithActivity(buildStudentActivityRowsFromRecords(data.scoped, data.records))
+      : 0
   const metrics = [
+    ...(data.gsocMode
+      ? [
+          {
+            label: "Students with GSoC activity",
+            value: String(gsocActiveStudents),
+            hint: "Students with GSoC-classified contributions in the selected UTC range.",
+          },
+          {
+            label: "GSoC repositories",
+            value: String(data.classification?.gsocRepositories.length ?? 0),
+            hint: "Stored repositories that match a registered GSoC repository or a verified GitHub owner.",
+          },
+          {
+            label: "GSoC pull requests",
+            value: String(data.totals.prsCreated),
+            hint: "Pull requests counted with the tracker's existing date-range rules.",
+          },
+        ]
+      : []),
     {
       label: "Total enrolled students",
       value: String(data.scoped.length),
@@ -212,10 +307,12 @@ export function DashboardPage() {
     },
     {
       label: "Active contributors",
-      value: activeContributors,
-      hint: data.repositoryScoped
-        ? "Contributor counts use daily snapshots and are hidden while a repository filter is applied."
-        : "Students with snapshot activity in the selected UTC range.",
+      value: data.gsocMode ? String(gsocActiveStudents) : activeContributors,
+      hint: data.gsocMode
+        ? "Students with GSoC activity in the selected UTC range."
+        : data.repositoryScoped
+          ? "Contributor counts use daily snapshots and are hidden while a repository filter is applied."
+          : "Students with snapshot activity in the selected UTC range.",
     },
     {
       label: "Total pull requests",
@@ -251,7 +348,11 @@ export function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Dashboard"
-        description="Monitor publicly observable GitHub contributions for enrolled students. Metrics use UTC daily snapshots unless a repository filter requires record-level queries."
+        description={
+          data.gsocMode
+            ? "GSoC mode shows activity in registered repositories and in every stored repository of a verified GitHub owner. Existing student and contribution records are reused."
+            : "Monitor publicly observable GitHub contributions for enrolled students. Metrics use UTC daily snapshots unless a repository filter requires record-level queries."
+        }
         actions={
           <Button
             variant="outline"
@@ -267,6 +368,15 @@ export function DashboardPage() {
         students={data.students}
         repositories={data.repositories}
       />
+
+      {data.gsocMode && data.classification ? (
+        <GsocScopeNotice
+          organizationCount={data.classification.organizations.length}
+          registeredRepositoryCount={data.classification.registeredRepositoryCount}
+          verifiedOwnerCount={data.classification.verifiedOwnerCount}
+          repositoryCount={data.classification.gsocRepositories.length}
+        />
+      ) : null}
 
       {data.students.length === 0 ? (
         <EmptyState
@@ -300,7 +410,11 @@ export function DashboardPage() {
       {data.trends.every((point) => point.activity === 0) ? (
         <EmptyState
           title="No contributions found"
-          description="No snapshot or repository activity was found for the selected filters."
+          description={
+            data.gsocMode
+              ? "No GSoC-classified activity was found for the selected filters."
+              : "No snapshot or repository activity was found for the selected filters."
+          }
         />
       ) : (
         <TrendCharts data={data.trends} />
@@ -508,6 +622,46 @@ export function DashboardPage() {
           )}
         </CardContent>
       </Card>
+
+      {data.gsocMode && data.classification && data.classification.gsocRepositories.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>GSoC repositories</CardTitle>
+            <CardDescription>
+              Stored repositories that match a registered GSoC repository or a verified GitHub owner.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Repository</TableHead>
+                  <TableHead>Owner</TableHead>
+                  <TableHead>GitHub</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.classification.gsocRepositories.map((repository) => (
+                  <TableRow key={repository.id}>
+                    <TableCell>{repository.full_name}</TableCell>
+                    <TableCell>{repository.owner}</TableCell>
+                    <TableCell>
+                      <a
+                        href={repository.html_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline-offset-4 hover:underline"
+                      >
+                        Open
+                      </a>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

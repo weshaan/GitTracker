@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { FilterProvider } from "@/hooks/FilterProvider"
+import { GsocModeProvider } from "@/hooks/GsocModeProvider"
 import { StudentProfilePage } from "@/pages/StudentProfilePage"
 
 vi.mock("@/services/students", () => ({
@@ -28,6 +29,11 @@ vi.mock("@/services/contributions", () => ({
   listContributedRepositories: vi.fn(),
   listAllPullRequests: vi.fn(),
   listAllIssues: vi.fn(),
+  listContributionRecords: vi.fn(),
+}))
+vi.mock("@/services/gsoc-scope", () => ({
+  loadGsocClassification: vi.fn(),
+  scopedRepositoryIds: vi.fn(),
 }))
 
 import { listCohorts } from "@/services/cohorts"
@@ -39,6 +45,7 @@ import {
   listReviewsGiven,
   listReviewsReceived,
   countStudentPullRequestStates,
+  listContributionRecords,
 } from "@/services/contributions"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
@@ -57,6 +64,12 @@ describe("student profile data loading", () => {
     vi.mocked(listReviewsReceived).mockResolvedValue([])
     vi.mocked(countStudentPullRequestStates).mockResolvedValue({ open: 0, merged: 0, closed: 0 })
     vi.mocked(listContributedRepositories).mockResolvedValue([])
+    vi.mocked(listContributionRecords).mockResolvedValue({
+      pullRequests: [],
+      issues: [],
+      commits: [],
+      reviews: [],
+    })
   })
 
   it("shows a not-found state when the student does not exist", async () => {
@@ -64,9 +77,11 @@ describe("student profile data loading", () => {
     render(
       <MemoryRouter initialEntries={["/students/missing"]}>
         <FilterProvider>
-          <Routes>
-            <Route path="/students/:studentId" element={<StudentProfilePage />} />
-          </Routes>
+          <GsocModeProvider>
+            <Routes>
+              <Route path="/students/:studentId" element={<StudentProfilePage />} />
+            </Routes>
+          </GsocModeProvider>
         </FilterProvider>
       </MemoryRouter>,
     )
@@ -100,9 +115,11 @@ describe("student profile data loading", () => {
     render(
       <MemoryRouter initialEntries={["/students/s1"]}>
         <FilterProvider>
-          <Routes>
-            <Route path="/students/:studentId" element={<StudentProfilePage />} />
-          </Routes>
+          <GsocModeProvider>
+            <Routes>
+              <Route path="/students/:studentId" element={<StudentProfilePage />} />
+            </Routes>
+          </GsocModeProvider>
         </FilterProvider>
       </MemoryRouter>,
     )

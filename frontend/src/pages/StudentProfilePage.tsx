@@ -5,6 +5,7 @@ import { ActiveBadge } from "@/components/dashboard/StatusBadge"
 import { TrendCharts } from "@/components/dashboard/TrendCharts"
 import { DashboardFilters } from "@/components/filters/DashboardFilters"
 import { FilterSelect } from "@/components/filters/FilterSelect"
+import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
@@ -22,10 +23,13 @@ import {
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useFilters } from "@/hooks/filter-context"
+import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
 import { aggregateSnapshotsByDate } from "@/lib/charts"
 import { downloadCsv } from "@/lib/csv"
 import { formatUtcDate, formatUtcDateTime } from "@/lib/dates"
+import { classifyRepository, gsocMatchRules } from "@/lib/gsoc-classify"
+import { totalsFromRecords, trendsFromRecords } from "@/lib/repository-metrics"
 import { classifyPullRequest, sumSnapshots } from "@/lib/metrics"
 import { paginate } from "@/lib/pagination"
 import {
@@ -42,21 +46,35 @@ import {
   listAllIssues,
   listAllPullRequests,
   listCommits,
+  listContributionRecords,
   listContributedRepositories,
   listIssues,
   listPullRequests,
   listReviewsGiven,
   listReviewsReceived,
 } from "@/services/contributions"
+import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
 import { getStudent, listStudents } from "@/services/students"
 
 const PAGE_SIZE = 10
 
+function recordsHaveNoActivity(records: {
+  pullRequests: unknown[]
+  issues: unknown[]
+  commits: unknown[]
+  reviews: unknown[]
+}): boolean {
+  return (
+    records.pullRequests.length + records.issues.length + records.commits.length + records.reviews.length === 0
+  )
+}
+
 export function StudentProfilePage() {
   const { studentId } = useParams()
   const { filters } = useFilters()
+  const { gsocMode } = useGsocMode()
   const [prFilter, setPrFilter] = useState<"all" | "open" | "merged" | "closed">("all")
   const [prPage, setPrPage] = useState(1)
   const [issuePage, setIssuePage] = useState(1)
@@ -73,6 +91,8 @@ export function StudentProfilePage() {
       throw new Error("Student not found.")
     }
     const range = filters.dateRange
+    const classification = gsocMode ? await loadGsocClassification() : null
+    const repositoryIds = scopedRepositoryIds(gsocMode, classification, filters.repositoryId)
     const [
       cohorts,
       students,
@@ -85,14 +105,16 @@ export function StudentProfilePage() {
       reviewsReceived,
       pullRequestCounts,
       contributed,
+      records,
     ] = await Promise.all([
       listCohorts(),
       listStudents(),
       listRepositories(),
-      listSnapshots({ range, studentIds: [student.id] }),
+      gsocMode ? Promise.resolve([]) : listSnapshots({ range, studentIds: [student.id] }),
       listPullRequests({
         studentIds: [student.id],
         repositoryId: filters.repositoryId,
+        repositoryIds,
         range,
         page: prPage,
         pageSize: PAGE_SIZE,
@@ -101,6 +123,7 @@ export function StudentProfilePage() {
       listIssues({
         studentIds: [student.id],
         repositoryId: filters.repositoryId,
+        repositoryIds,
         range,
         page: issuePage,
         pageSize: PAGE_SIZE,
@@ -108,6 +131,7 @@ export function StudentProfilePage() {
       listCommits({
         studentIds: [student.id],
         repositoryId: filters.repositoryId,
+        repositoryIds,
         range,
         page: commitPage,
         pageSize: PAGE_SIZE,
@@ -115,20 +139,36 @@ export function StudentProfilePage() {
       listReviewsGiven({
         studentIds: [student.id],
         repositoryId: filters.repositoryId,
+        repositoryIds,
         range,
         page: reviewPage,
         pageSize: PAGE_SIZE,
       }),
-      listReviewsReceived(student.id, range),
-      countStudentPullRequestStates(student.id),
+      listReviewsReceived(student.id, range, repositoryIds),
+      countStudentPullRequestStates(student.id, repositoryIds),
       listContributedRepositories(student.id),
+      gsocMode
+        ? listContributionRecords({
+            studentIds: [student.id],
+            repositoryId: filters.repositoryId,
+            repositoryIds,
+            range,
+          })
+        : Promise.resolve(null),
     ])
+
+    const rules = classification
+      ? gsocMatchRules(classification.registeredRepositories, classification.organizations)
+      : null
+    const visibleContributed = rules
+      ? contributed.filter((repository) => classifyRepository(repository, rules) === "gsoc")
+      : contributed
 
     return {
       student,
       cohorts,
       students,
-      repositories,
+      repositories: gsocMode ? (classification?.gsocRepositories ?? []) : repositories,
       snapshots,
       pullRequests,
       issues,
@@ -136,9 +176,12 @@ export function StudentProfilePage() {
       reviewsGiven,
       reviewsReceived,
       pullRequestCounts,
-      contributed,
+      contributed: visibleContributed,
+      records,
+      classification,
+      gsocMode,
     }
-  }, `${studentId}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
+  }, `${studentId}-${gsocMode}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
 
   if (state.status === "loading") {
     return (
@@ -168,7 +211,9 @@ export function StudentProfilePage() {
   const { student } = state.data
   const syncState = unwrapSyncState(student.student_sync_states)
   const synced = Boolean(syncState?.last_successful_sync_at)
-  const totals = sumSnapshots(state.data.snapshots)
+  const totals = state.data.gsocMode && state.data.records
+    ? totalsFromRecords(state.data.records)
+    : sumSnapshots(state.data.snapshots)
   const openPrs = state.data.pullRequestCounts.open
   const mergedPrs = state.data.pullRequestCounts.merged
   const closedPrs = state.data.pullRequestCounts.closed
@@ -180,7 +225,11 @@ export function StudentProfilePage() {
     <div className="space-y-6">
       <PageHeader
         title={studentDisplayName(student)}
-        description="Public GitHub contribution history for this enrolled student."
+        description={
+          state.data.gsocMode
+            ? "GSoC-classified public GitHub contribution history for this enrolled student."
+            : "Public GitHub contribution history for this enrolled student."
+        }
         actions={
           <Button
             variant="outline"
@@ -203,6 +252,15 @@ export function StudentProfilePage() {
         showStudent={false}
         showType={false}
       />
+
+      {state.data.gsocMode && state.data.classification ? (
+        <GsocScopeNotice
+          organizationCount={state.data.classification.organizations.length}
+          registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
+          verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
+          repositoryCount={state.data.classification.gsocRepositories.length}
+        />
+      ) : null}
 
       <Card>
         <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -262,10 +320,21 @@ export function StudentProfilePage() {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        Range metrics come from daily snapshots. Open, merged, and closed PR counts are current stored states, with merged pull requests classified separately from ordinary closed pull requests. Current merged count: {synced ? mergedPrs : "—"}.
+        {state.data.gsocMode
+          ? "Range metrics come from GSoC-classified contribution records. Open, merged, and closed PR counts use the same stored pull request states."
+          : "Range metrics come from daily snapshots. Open, merged, and closed PR counts are current stored states, with merged pull requests classified separately from ordinary closed pull requests."} Current merged count: {synced ? mergedPrs : "—"}.
       </p>
 
-      {synced && state.data.snapshots.length === 0 ? (
+      {state.data.gsocMode && state.data.records ? (
+        recordsHaveNoActivity(state.data.records) ? (
+          <EmptyState
+            title="No contributions found"
+            description="No GSoC-classified activity exists for this student in the selected date range."
+          />
+        ) : (
+          <TrendCharts data={trendsFromRecords(state.data.records, filters.dateRange)} />
+        )
+      ) : synced && state.data.snapshots.length === 0 ? (
         <EmptyState
           title="No contributions found"
           description="No snapshot activity exists for this student in the selected date range."
@@ -305,6 +374,9 @@ export function StudentProfilePage() {
                 void listAllPullRequests({
                   studentIds: [student.id],
                   repositoryId: filters.repositoryId,
+                  repositoryIds: state.data!.gsocMode
+                    ? scopedRepositoryIds(true, state.data!.classification, filters.repositoryId)
+                    : undefined,
                   range: filters.dateRange,
                 }).then((rows) =>
                   downloadCsv(`${student.github_username}-pull-requests.csv`, pullRequestHistoryCsv(rows, [student])),
@@ -360,6 +432,9 @@ export function StudentProfilePage() {
               void listAllIssues({
                 studentIds: [student.id],
                 repositoryId: filters.repositoryId,
+                repositoryIds: state.data!.gsocMode
+                  ? scopedRepositoryIds(true, state.data!.classification, filters.repositoryId)
+                  : undefined,
                 range: filters.dateRange,
               }).then((rows) =>
                 downloadCsv(`${student.github_username}-issues.csv`, issueHistoryCsv(rows, [student])),

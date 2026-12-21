@@ -20,9 +20,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
 import { useFilters } from "@/hooks/filter-context"
+import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
+import { buildStudentActivityRowsFromRecords } from "@/lib/gsoc-metrics"
 import { paginate } from "@/lib/pagination"
 import {
   buildStudentActivityRows,
@@ -33,6 +36,8 @@ import {
   type StudentSortKey,
 } from "@/lib/students"
 import { listCohorts } from "@/services/cohorts"
+import { listContributionRecords } from "@/services/contributions"
+import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
 import { enrollStudent, importStudents, listStudents, updateStudent } from "@/services/students"
 import type { StudentWithRelations } from "@/types/database"
@@ -43,6 +48,7 @@ const PAGE_SIZE = 10
 export function StudentsPage() {
   const navigate = useNavigate()
   const { filters } = useFilters()
+  const { gsocMode } = useGsocMode()
   const [search, setSearch] = useState("")
   const [cohortId, setCohortId] = useState("all")
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all")
@@ -64,20 +70,48 @@ export function StudentsPage() {
   const state = useAsync(async () => {
     const [cohorts, students] = await Promise.all([listCohorts(), listStudents()])
     const studentIds = students.map((student) => student.id)
+    if (gsocMode) {
+      const classification = await loadGsocClassification()
+      const records = await listContributionRecords({
+        studentIds,
+        repositoryIds: scopedRepositoryIds(true, classification, "all"),
+        range: filters.dateRange,
+      })
+      return {
+        cohorts,
+        students,
+        snapshots: [],
+        lifetimeSnapshots: [],
+        records,
+        classification,
+        gsocMode: true,
+      }
+    }
     const [snapshots, lifetimeSnapshots] = await Promise.all([
       listSnapshots({ range: filters.dateRange, studentIds }),
       listLifetimeActivitySnapshots(studentIds),
     ])
-    return { cohorts, students, snapshots, lifetimeSnapshots }
-  }, filters.dateRange.preset + (filters.dateRange.start ?? "") + (filters.dateRange.end ?? ""))
+    return {
+      cohorts,
+      students,
+      snapshots,
+      lifetimeSnapshots,
+      records: null,
+      classification: null,
+      gsocMode: false,
+    }
+  }, `${gsocMode}-${filters.dateRange.preset}-${filters.dateRange.start ?? ""}-${filters.dateRange.end ?? ""}`)
 
   const rows = useMemo(() => {
     if (!state.data) {
       return []
     }
+    const built = state.data.gsocMode && state.data.records
+      ? buildStudentActivityRowsFromRecords(state.data.students, state.data.records)
+      : buildStudentActivityRows(state.data.students, state.data.snapshots, state.data.lifetimeSnapshots)
     return sortStudentRows(
       filterStudentRows(
-        buildStudentActivityRows(state.data.students, state.data.snapshots, state.data.lifetimeSnapshots),
+        built,
         {
           search,
           cohortId,
@@ -181,7 +215,11 @@ export function StudentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Students"
-        description="Enroll, edit, and review students. Contribution summaries use the current dashboard date range."
+        description={
+          state.data.gsocMode
+            ? "Enroll, edit, and review students. Contribution summaries show GSoC-classified activity in the current dashboard date range."
+            : "Enroll, edit, and review students. Contribution summaries use the current dashboard date range."
+        }
         actions={
           <>
             <Button
@@ -206,6 +244,15 @@ export function StudentsPage() {
           </>
         }
       />
+
+      {state.data.gsocMode && state.data.classification ? (
+        <GsocScopeNotice
+          organizationCount={state.data.classification.organizations.length}
+          registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
+          verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
+          repositoryCount={state.data.classification.gsocRepositories.length}
+        />
+      ) : null}
 
       {state.data.cohorts.length === 0 ? (
         <EmptyState

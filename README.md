@@ -94,6 +94,9 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    - `supabase/migrations/20261220001000_milestone2_sync_compat.sql`
    - `supabase/migrations/20261220100000_milestone3_dashboard_indexes.sql`
    - `supabase/migrations/20261220120000_milestone4_sync_lock.sql`
+   - `supabase/migrations/20261220220000_gsoc_organizations.sql`
+   - `supabase/migrations/20261220230000_gsoc_repositories.sql`
+   - `supabase/migrations/20261221010000_gsoc_verified_owners.sql`
 
 5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
@@ -154,7 +157,7 @@ From `frontend/`:
 
 ## Database
 
-Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`.
+Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`.
 
 `students.github_user_id` is the long-term GitHub identity because usernames can change.
 
@@ -192,8 +195,11 @@ After signing in, administrators can:
 - Create and update cohorts without deleting historical records
 - Export CSV reports that respect the current filters
 - Inspect synchronization health, history, and failed students
+- Import GSoC organisations from 2022–2026, register exact GitHub repositories, verify GitHub owners, and switch the tracker into GSoC mode
 
 Dashboard totals and charts use `daily_snapshots` unless a repository filter is applied. Unsynchronized students are labeled separately from students with zero activity.
+
+GSoC mode is a display filter over the same students and contribution records. Import organisations on `/gsoc-organizations`, register exact GitHub repositories or verify GitHub owners, then turn GSoC mode on. A repository counts as GSoC when its stored owner and name match a registered `owner/repository` identity, or when its owner is a verified GitHub owner. Other repositories stay general open source unless their owner is verified. Re-importing updates participation years and adds new extracted repositories without overwriting manually added repositories, removed repositories, or verified owners.
 
 CSV exports prefix cells that start with `=`, `+`, `-`, or `@` so spreadsheet apps do not treat them as formulas.
 
@@ -252,7 +258,7 @@ That command creates a temporary local Postgres database, applies the schema, in
 Full recovery of the hosted project:
 
 1. Keep the existing Supabase project. Do not create a replacement unless the current project is unusable.
-2. If the schema is intact, restore table data from the JSON backup in foreign-key order: `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, `student_sync_states`.
+2. If the schema is intact, restore table data from the JSON backup in foreign-key order: `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, `student_sync_states`, `gsoc_organizations`, `gsoc_repositories`.
 3. Recreate Auth users separately. JSON backups do not include passwords.
 4. Confirm the administrator row still exists in `public.admins`.
 5. Sign in and confirm dashboard counts.

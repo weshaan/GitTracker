@@ -18,10 +18,44 @@ export type PullRequestClassification = "all" | "open" | "merged" | "closed"
 export type HistoryQuery = {
   studentIds?: string[]
   repositoryId?: string
+  repositoryIds?: string[]
   range: DateRange
   page: number
   pageSize: number
   classification?: PullRequestClassification
+}
+
+function hasEmptyRepositoryScope(query: { repositoryId?: string; repositoryIds?: string[] }): boolean {
+  if (query.repositoryIds && query.repositoryIds.length === 0) {
+    return true
+  }
+  if (
+    query.repositoryId &&
+    query.repositoryId !== "all" &&
+    query.repositoryIds &&
+    !query.repositoryIds.includes(query.repositoryId)
+  ) {
+    return true
+  }
+  return false
+}
+
+type RepositoryScopeQuery = {
+  eq: (column: string, value: string) => RepositoryScopeQuery
+  in: (column: string, values: string[]) => RepositoryScopeQuery
+}
+
+function applyRepositoryScope<T>(
+  request: T,
+  query: { repositoryId?: string; repositoryIds?: string[] },
+): T {
+  let next = request as RepositoryScopeQuery
+  if (query.repositoryId && query.repositoryId !== "all") {
+    next = next.eq("repository_id", query.repositoryId)
+  } else if (query.repositoryIds) {
+    next = next.in("repository_id", query.repositoryIds)
+  }
+  return next as T
 }
 
 type RangeQuery = {
@@ -109,7 +143,7 @@ function normalizeReviews(rows: unknown): Review[] {
 }
 
 export async function listPullRequests(query: HistoryQuery): Promise<{ rows: PullRequest[]; total: number }> {
-  if (query.studentIds && query.studentIds.length === 0) {
+  if ((query.studentIds && query.studentIds.length === 0) || hasEmptyRepositoryScope(query)) {
     return { rows: [], total: 0 }
   }
   const client = requireSupabase()
@@ -125,16 +159,14 @@ export async function listPullRequests(query: HistoryQuery): Promise<{ rows: Pul
   if (query.studentIds) {
     request = request.in("student_id", query.studentIds)
   }
-  if (query.repositoryId && query.repositoryId !== "all") {
-    request = request.eq("repository_id", query.repositoryId)
-  }
+  request = applyRepositoryScope(request, query)
   const { data, error, count } = await request
   throwIfError(error, "Unable to load pull requests.")
   return { rows: normalizePullRequests(data), total: count ?? 0 }
 }
 
 export async function listAllPullRequests(options: Omit<HistoryQuery, "page" | "pageSize">): Promise<PullRequest[]> {
-  if (options.studentIds && options.studentIds.length === 0) {
+  if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
     return []
   }
   const client = requireSupabase()
@@ -149,16 +181,14 @@ export async function listAllPullRequests(options: Omit<HistoryQuery, "page" | "
     if (options.studentIds) {
       request = request.in("student_id", options.studentIds)
     }
-    if (options.repositoryId && options.repositoryId !== "all") {
-      request = request.eq("repository_id", options.repositoryId)
-    }
+    request = applyRepositoryScope(request, options)
     return request
   })
   return normalizePullRequests(rows)
 }
 
 export async function listIssues(query: HistoryQuery): Promise<{ rows: Issue[]; total: number }> {
-  if (query.studentIds && query.studentIds.length === 0) {
+  if ((query.studentIds && query.studentIds.length === 0) || hasEmptyRepositoryScope(query)) {
     return { rows: [], total: 0 }
   }
   const client = requireSupabase()
@@ -172,16 +202,14 @@ export async function listIssues(query: HistoryQuery): Promise<{ rows: Issue[]; 
   if (query.studentIds) {
     request = request.in("student_id", query.studentIds)
   }
-  if (query.repositoryId && query.repositoryId !== "all") {
-    request = request.eq("repository_id", query.repositoryId)
-  }
+  request = applyRepositoryScope(request, query)
   const { data, error, count } = await request
   throwIfError(error, "Unable to load issues.")
   return { rows: normalizeIssues(data), total: count ?? 0 }
 }
 
 export async function listAllIssues(options: Omit<HistoryQuery, "page" | "pageSize">): Promise<Issue[]> {
-  if (options.studentIds && options.studentIds.length === 0) {
+  if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
     return []
   }
   const client = requireSupabase()
@@ -191,16 +219,14 @@ export async function listAllIssues(options: Omit<HistoryQuery, "page" | "pageSi
     if (options.studentIds) {
       request = request.in("student_id", options.studentIds)
     }
-    if (options.repositoryId && options.repositoryId !== "all") {
-      request = request.eq("repository_id", options.repositoryId)
-    }
+    request = applyRepositoryScope(request, options)
     return request
   })
   return normalizeIssues(rows)
 }
 
 export async function listCommits(query: HistoryQuery): Promise<{ rows: Commit[]; total: number }> {
-  if (query.studentIds && query.studentIds.length === 0) {
+  if ((query.studentIds && query.studentIds.length === 0) || hasEmptyRepositoryScope(query)) {
     return { rows: [], total: 0 }
   }
   const client = requireSupabase()
@@ -214,16 +240,31 @@ export async function listCommits(query: HistoryQuery): Promise<{ rows: Commit[]
   if (query.studentIds) {
     request = request.in("student_id", query.studentIds)
   }
-  if (query.repositoryId && query.repositoryId !== "all") {
-    request = request.eq("repository_id", query.repositoryId)
-  }
+  request = applyRepositoryScope(request, query)
   const { data, error, count } = await request
   throwIfError(error, "Unable to load commits.")
   return { rows: normalizeCommits(data), total: count ?? 0 }
 }
 
+export async function listAllCommits(options: Omit<HistoryQuery, "page" | "pageSize">): Promise<Commit[]> {
+  if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
+    return []
+  }
+  const client = requireSupabase()
+  const rows = await fetchAllRows<Commit>((from, to) => {
+    let request = client.from("commits").select(COMMIT_SELECT).order("authored_at", { ascending: false }).range(from, to)
+    request = applyTimestampRange(request, "authored_at", options.range)
+    if (options.studentIds) {
+      request = request.in("student_id", options.studentIds)
+    }
+    request = applyRepositoryScope(request, options)
+    return request
+  })
+  return normalizeCommits(rows)
+}
+
 export async function listReviewsGiven(query: HistoryQuery): Promise<{ rows: Review[]; total: number }> {
-  if (query.studentIds && query.studentIds.length === 0) {
+  if ((query.studentIds && query.studentIds.length === 0) || hasEmptyRepositoryScope(query)) {
     return { rows: [], total: 0 }
   }
   const client = requireSupabase()
@@ -240,7 +281,9 @@ export async function listReviewsGiven(query: HistoryQuery): Promise<{ rows: Rev
   const { data, error, count } = await request
   throwIfError(error, "Unable to load reviews.")
   let rows = normalizeReviews(data)
-  if (query.repositoryId && query.repositoryId !== "all") {
+  const repositoryFilterActive =
+    (query.repositoryId && query.repositoryId !== "all") || Boolean(query.repositoryIds)
+  if (repositoryFilterActive) {
     const all = normalizeReviews(await fetchAllRows<Review>((from, to) => {
       let allRequest = client
         .from("reviews")
@@ -253,19 +296,59 @@ export async function listReviewsGiven(query: HistoryQuery): Promise<{ rows: Rev
       }
       return allRequest
     }))
-    rows = all.filter((row) => row.pull_requests?.repository_id === query.repositoryId)
-    const bounds = rangeBounds(query.page, query.pageSize)
-    return { rows: rows.slice(bounds.from, bounds.to + 1), total: rows.length }
+    rows = all.filter((row) => {
+      const repositoryId = row.pull_requests?.repository_id
+      if (!repositoryId) {
+        return false
+      }
+      if (query.repositoryId && query.repositoryId !== "all") {
+        return repositoryId === query.repositoryId
+      }
+      return query.repositoryIds ? query.repositoryIds.includes(repositoryId) : true
+    })
+    const pageBounds = rangeBounds(query.page, query.pageSize)
+    return { rows: rows.slice(pageBounds.from, pageBounds.to + 1), total: rows.length }
   }
   return { rows, total: count ?? 0 }
 }
 
-export async function listReviewsReceived(studentId: string, range: DateRange): Promise<Review[]> {
+export async function listAllReviewsGiven(
+  options: Omit<HistoryQuery, "page" | "pageSize">,
+): Promise<Review[]> {
+  if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
+    return []
+  }
+  const result = await listReviewsGiven({
+    ...options,
+    page: 1,
+    pageSize: 1000,
+  })
+  if (result.total <= result.rows.length) {
+    return result.rows
+  }
+  const all = await listReviewsGiven({
+    ...options,
+    page: 1,
+    pageSize: result.total,
+  })
+  return all.rows
+}
+
+export async function listReviewsReceived(
+  studentId: string,
+  range: DateRange,
+  repositoryIds?: string[],
+): Promise<Review[]> {
+  if (repositoryIds && repositoryIds.length === 0) {
+    return []
+  }
   const client = requireSupabase()
-  const pullRequests = await fetchAllRows<{ id: string }>((from, to) =>
-    client.from("pull_requests").select("id").eq("student_id", studentId).range(from, to),
+  const pullRequests = await fetchAllRows<{ id: string; repository_id: string }>((from, to) =>
+    client.from("pull_requests").select("id, repository_id").eq("student_id", studentId).range(from, to),
   )
-  const ids = pullRequests.map((row) => row.id)
+  const ids = pullRequests
+    .filter((row) => !repositoryIds || repositoryIds.includes(row.repository_id))
+    .map((row) => row.id)
   if (ids.length === 0) {
     return []
   }
@@ -284,11 +367,17 @@ export async function listReviewsReceived(studentId: string, range: DateRange): 
   return normalizeReviews(reviews).filter((review) => review.reviewer_student_id !== studentId)
 }
 
-export async function countStudentPullRequestStates(studentId: string): Promise<{
+export async function countStudentPullRequestStates(
+  studentId: string,
+  repositoryIds?: string[],
+): Promise<{
   open: number
   merged: number
   closed: number
 }> {
+  if (repositoryIds && repositoryIds.length === 0) {
+    return { open: 0, merged: 0, closed: 0 }
+  }
   const client = requireSupabase()
 
   async function countMatching(isMerged: boolean, state?: string): Promise<number> {
@@ -299,6 +388,9 @@ export async function countStudentPullRequestStates(studentId: string): Promise<
       .eq("is_merged", isMerged)
     if (state) {
       query = query.eq("state", state)
+    }
+    if (repositoryIds) {
+      query = query.in("repository_id", repositoryIds)
     }
     const { count, error } = await query
     throwIfError(error, "Unable to count pull requests.")
@@ -350,34 +442,29 @@ export async function listRepositoryScopedRecords(options: {
   commits: Commit[]
   reviews: Review[]
 }> {
+  return listContributionRecords(options)
+}
+
+export async function listContributionRecords(options: {
+  studentIds: string[]
+  repositoryId?: string
+  repositoryIds?: string[]
+  range: DateRange
+}): Promise<{
+  pullRequests: PullRequest[]
+  issues: Issue[]
+  commits: Commit[]
+  reviews: Review[]
+}> {
+  if (options.studentIds.length === 0 || hasEmptyRepositoryScope(options)) {
+    return { pullRequests: [], issues: [], commits: [], reviews: [] }
+  }
+
   const [pullRequests, issues, commits, reviews] = await Promise.all([
-    listAllPullRequests({ ...options, studentIds: options.studentIds }),
-    listAllIssues({ ...options, studentIds: options.studentIds }),
-    (async () => {
-      const client = requireSupabase()
-      const rows = await fetchAllRows<Commit>((from, to) => {
-        let request = client
-          .from("commits")
-          .select(COMMIT_SELECT)
-          .in("student_id", options.studentIds)
-          .eq("repository_id", options.repositoryId)
-          .order("authored_at", { ascending: false })
-          .range(from, to)
-        request = applyTimestampRange(request, "authored_at", options.range)
-        return request
-      })
-      return normalizeCommits(rows)
-    })(),
-    (async () => {
-      const result = await listReviewsGiven({
-        studentIds: options.studentIds,
-        repositoryId: options.repositoryId,
-        range: options.range,
-        page: 1,
-        pageSize: 1000,
-      })
-      return result.rows
-    })(),
+    listAllPullRequests(options),
+    listAllIssues(options),
+    listAllCommits(options),
+    listAllReviewsGiven(options),
   ])
 
   return { pullRequests, issues, commits, reviews }

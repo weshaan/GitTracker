@@ -9,6 +9,7 @@ import { supabaseConfigError } from "@/lib/supabase"
 import { CohortDetailPage } from "@/pages/CohortDetailPage"
 import { CohortsPage } from "@/pages/CohortsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
+import { GsocOrganizationsPage } from "@/pages/GsocOrganizationsPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
 import { ReportsPage } from "@/pages/ReportsPage"
@@ -36,6 +37,7 @@ export default function App() {
               <Route path="/cohorts" element={<CohortsPage />} />
               <Route path="/cohorts/:cohortId" element={<CohortDetailPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/gsoc-organizations" element={<GsocOrganizationsPage />} />
               <Route path="/sync" element={<SyncPage />} />
             </Route>
           </Route>

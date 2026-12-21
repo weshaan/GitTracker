@@ -25,6 +25,8 @@ TABLES = [
     "daily_snapshots",
     "sync_runs",
     "student_sync_states",
+    "gsoc_organizations",
+    "gsoc_repositories",
 ]
 PAGE_SIZE = 1000
 REPO_ROOT = Path(__file__).resolve().parents[1]

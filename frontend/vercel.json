@@ -1,3 +1,6 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/gsoc-api/:path*", "destination": "https://api.gsocorganizations.dev/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

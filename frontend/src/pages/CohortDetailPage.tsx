@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom"
 import { MetricCards } from "@/components/dashboard/MetricCards"
 import { StatusBadge } from "@/components/dashboard/StatusBadge"
 import { DashboardFilters } from "@/components/filters/DashboardFilters"
+import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
@@ -17,10 +18,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useFilters } from "@/hooks/filter-context"
+import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
 import { downloadCsv } from "@/lib/csv"
 import { formatUtcDate } from "@/lib/dates"
+import { buildStudentActivityRowsFromRecords } from "@/lib/gsoc-metrics"
 import { sumSnapshots } from "@/lib/metrics"
+import { totalsFromRecords } from "@/lib/repository-metrics"
 import { cohortSummaryCsv } from "@/lib/reports"
 import {
   buildStudentActivityRows,
@@ -28,6 +32,8 @@ import {
   studentDisplayName,
 } from "@/lib/students"
 import { getCohort, listCohorts } from "@/services/cohorts"
+import { listContributionRecords } from "@/services/contributions"
+import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
 import { listRepositories } from "@/services/repositories"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
 import { listStudents } from "@/services/students"
@@ -36,6 +42,7 @@ export function CohortDetailPage() {
   const { cohortId } = useParams()
   const navigate = useNavigate()
   const { filters } = useFilters()
+  const { gsocMode } = useGsocMode()
 
   const state = useAsync(async () => {
     if (!cohortId) {
@@ -52,12 +59,43 @@ export function CohortDetailPage() {
     ])
     const members = students.filter((student) => student.cohort_id === cohort.id)
     const studentIds = members.map((student) => student.id)
+    if (gsocMode) {
+      const classification = await loadGsocClassification()
+      const records = await listContributionRecords({
+        studentIds,
+        repositoryIds: scopedRepositoryIds(true, classification, "all"),
+        range: filters.dateRange,
+      })
+      return {
+        cohort,
+        cohorts,
+        students,
+        repositories: classification.gsocRepositories,
+        members,
+        snapshots: [],
+        lifetimeSnapshots: [],
+        records,
+        classification,
+        gsocMode: true,
+      }
+    }
     const [snapshots, lifetimeSnapshots] = await Promise.all([
       listSnapshots({ range: filters.dateRange, studentIds }),
       listLifetimeActivitySnapshots(studentIds),
     ])
-    return { cohort, cohorts, students, repositories, members, snapshots, lifetimeSnapshots }
-  }, `${cohortId}-${JSON.stringify(filters.dateRange)}`)
+    return {
+      cohort,
+      cohorts,
+      students,
+      repositories,
+      members,
+      snapshots,
+      lifetimeSnapshots,
+      records: null,
+      classification: null,
+      gsocMode: false,
+    }
+  }, `${cohortId}-${gsocMode}-${JSON.stringify(filters.dateRange)}`)
 
   if (state.status === "loading") {
     return (
@@ -81,12 +119,16 @@ export function CohortDetailPage() {
     )
   }
 
-  const rows = buildStudentActivityRows(
-    state.data.members,
-    state.data.snapshots,
-    state.data.lifetimeSnapshots,
-  )
-  const totals = sumSnapshots(state.data.snapshots)
+  const rows = state.data.gsocMode && state.data.records
+    ? buildStudentActivityRowsFromRecords(state.data.members, state.data.records)
+    : buildStudentActivityRows(
+        state.data.members,
+        state.data.snapshots,
+        state.data.lifetimeSnapshots,
+      )
+  const totals = state.data.gsocMode && state.data.records
+    ? totalsFromRecords(state.data.records)
+    : sumSnapshots(state.data.snapshots)
 
   return (
     <div className="space-y-6">
@@ -121,6 +163,15 @@ export function CohortDetailPage() {
         showType={false}
         showRepository={false}
       />
+
+      {state.data.gsocMode && state.data.classification ? (
+        <GsocScopeNotice
+          organizationCount={state.data.classification.organizations.length}
+          registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
+          verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
+          repositoryCount={state.data.classification.gsocRepositories.length}
+        />
+      ) : null}
 
       <MetricCards
         items={[

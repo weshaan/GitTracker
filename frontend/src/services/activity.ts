@@ -11,6 +11,7 @@ export async function listRecentActivity(options: {
   students: StudentWithRelations[]
   range: DateRange
   repositoryId: string
+  repositoryIds?: string[]
   contributionType: ActivityEvent["type"] | "all"
 }): Promise<ActivityEvent[]> {
   const studentIds = options.students.map((student) => student.id)
@@ -18,6 +19,7 @@ export async function listRecentActivity(options: {
   const query = {
     studentIds,
     repositoryId: options.repositoryId,
+    repositoryIds: options.repositoryIds,
     range: options.range,
     page: 1,
     pageSize: FETCH_LIMIT,

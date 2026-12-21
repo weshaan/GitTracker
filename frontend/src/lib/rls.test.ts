@@ -29,6 +29,36 @@ describe("RLS-protected data access", () => {
     expect(policies).toContain("REVOKE ALL ON TABLE public.students FROM anon, authenticated, PUBLIC")
   })
 
+  it("keeps GSoC organisations behind administrator policies", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261220220000_gsoc_organizations.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("ALTER TABLE public.gsoc_organizations ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("gsoc_organizations_admin_select")
+    expect(migration).toContain("public.is_admin()")
+    expect(migration).toContain("REVOKE ALL ON TABLE public.gsoc_organizations FROM anon, authenticated, PUBLIC")
+  })
+
+  it("keeps GSoC repositories behind administrator policies", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261220230000_gsoc_repositories.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("ALTER TABLE public.gsoc_repositories ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("gsoc_repositories_admin_select")
+    expect(migration).toContain("DROP COLUMN IF EXISTS github_owners")
+    expect(migration).toContain("REVOKE ALL ON TABLE public.gsoc_repositories FROM anon, authenticated, PUBLIC")
+  })
+
+  it("stores verified GSoC owners on organisations", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261221010000_gsoc_verified_owners.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("ADD COLUMN IF NOT EXISTS verified_owners text[]")
+  })
+
   it("does not place a service-role key in frontend source", () => {
     const envSource = readFileSync(path.join(repoRoot, "frontend/src/lib/env.ts"), "utf8")
     const supabaseSource = readFileSync(path.join(repoRoot, "frontend/src/lib/supabase.ts"), "utf8")

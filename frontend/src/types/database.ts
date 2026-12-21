@@ -131,3 +131,26 @@ export type StudentWithRelations = Student & {
   cohorts: Pick<Cohort, "id" | "name" | "is_active"> | null
   student_sync_states: StudentSyncState | StudentSyncState[] | null
 }
+
+export type GsocRepository = {
+  id: string
+  organization_id: string
+  github_owner: string
+  github_repo: string
+  source_year: number | null
+  source_project: string | null
+  source_url: string | null
+  added_manually: boolean
+  admin_removed: boolean
+  created_at: string
+}
+
+export type GsocOrganization = {
+  id: string
+  name: string
+  participation_years: number[]
+  verified_owners: string[]
+  created_at: string
+  updated_at: string
+  gsoc_repositories?: GsocRepository[]
+}
