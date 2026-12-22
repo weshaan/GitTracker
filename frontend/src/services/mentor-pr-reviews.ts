@@ -1,4 +1,4 @@
-import { fetchAllRows, throwIfError } from "@/lib/query"
+import { fetchAllRows, fetchAllRowsForIdChunks, throwIfError } from "@/lib/query"
 import { requireSupabase } from "@/lib/supabase"
 import type { MentorPrReview, MentorPrReviewEvent } from "@/types/database"
 
@@ -15,7 +15,7 @@ export async function listMentorPrReviews(options?: {
     return []
   }
   const client = requireSupabase()
-  return fetchAllRows<MentorPrReview>((from, to) => {
+  const loadPage = (pullRequestIds: string[] | undefined, from: number, to: number) => {
     let request = client.from("mentor_pr_reviews").select(REVIEW_SELECT).order("updated_at", { ascending: false }).range(from, to)
     if (options?.mentorId) {
       request = request.eq("mentor_id", options.mentorId)
@@ -23,11 +23,19 @@ export async function listMentorPrReviews(options?: {
     if (options?.studentId) {
       request = request.eq("student_id", options.studentId)
     }
-    if (options?.pullRequestIds) {
-      request = request.in("pull_request_id", options.pullRequestIds)
+    if (pullRequestIds) {
+      request = request.in("pull_request_id", pullRequestIds)
     }
     return request
-  })
+  }
+
+  if (options?.pullRequestIds) {
+    return fetchAllRowsForIdChunks<MentorPrReview>(options.pullRequestIds, (chunk, from, to) =>
+      loadPage(chunk, from, to),
+    )
+  }
+
+  return fetchAllRows<MentorPrReview>((from, to) => loadPage(undefined, from, to))
 }
 
 export async function listMentorPrReviewEvents(reviewIds: string[]): Promise<MentorPrReviewEvent[]> {
@@ -35,11 +43,11 @@ export async function listMentorPrReviewEvents(reviewIds: string[]): Promise<Men
     return []
   }
   const client = requireSupabase()
-  return fetchAllRows<MentorPrReviewEvent>((from, to) =>
+  return fetchAllRowsForIdChunks<MentorPrReviewEvent>(reviewIds, (chunk, from, to) =>
     client
       .from("mentor_pr_review_events")
       .select(EVENT_SELECT)
-      .in("mentor_pr_review_id", reviewIds)
+      .in("mentor_pr_review_id", chunk)
       .order("performed_at", { ascending: false })
       .range(from, to),
   )

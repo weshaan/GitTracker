@@ -58,15 +58,15 @@ Apply them with the Supabase CLI. Do not paste SQL into the dashboard, and do no
 ```bash
 npx supabase login
 npx supabase migration list --remote=lyiuhlskkfeovzmgcltm
-npx supabase db push --remote=lyiuhlskkfeovzmgcltm
+npx supabase db push --remote=lyiuhlskkfeovzmgcltm --yes
 ```
 
-If `db push` reports that the remote database is up to date, no migration work remains.
+If `db push` reports that the remote database is up to date, no migration work remains. Do not reset the hosted database.
 
 Deploy the mentor provisioning function after the mentors migrations are applied:
 
 ```bash
-npx supabase functions deploy provision-mentor --project-ref lyiuhlskkfeovzmgcltm
+npx supabase functions deploy provision-mentor --remote=lyiuhlskkfeovzmgcltm --yes
 ```
 
 The function uses the hosted `SUPABASE_SERVICE_ROLE_KEY` on the server. Do not add that key to Vercel or any `VITE_` variable. Adding a mentor sends an Auth invitation email. Configure Auth email delivery, and add these redirect URLs under **Authentication → URL Configuration**:
@@ -120,6 +120,22 @@ In the Supabase dashboard, open **Authentication → URL Configuration**.
 5. Keep anonymous sign-ins disabled.
 
 The first administrator must already exist in Auth and in `public.admins`.
+
+To promote an existing Auth user to administrator, insert that user's UUID and email into `public.admins`. The same person cannot also be a mentor.
+
+To create the first mentor:
+
+1. Sign in as an administrator.
+2. Open `/mentors` and choose **Add mentor**.
+3. Enter the mentor name, email, and optional GitHub username.
+4. Confirm that Auth email delivery is configured so the invitation can be sent.
+5. The mentor opens the invitation, sets a password at `/setup-password`, and then signs in at `/login`.
+6. Assign students from `/mentors`, the mentor detail page, or student management.
+
+Mentor invitations need these Auth redirect URLs:
+
+- `http://localhost:5173/setup-password`
+- the production `/setup-password` URL
 
 ## 5. Verify the production URL
 

@@ -1,5 +1,12 @@
 import { endOfUtcDay, startOfUtcDay, type DateRange } from "@/lib/dates"
-import { fetchAllRows, firstRelation, throwIfError } from "@/lib/query"
+import {
+  chunkIds,
+  fetchAllRows,
+  fetchAllRowsForIdChunks,
+  firstRelation,
+  IN_FILTER_CHUNK_SIZE,
+  throwIfError,
+} from "@/lib/query"
 import { rangeBounds } from "@/lib/pagination"
 import { requireSupabase } from "@/lib/supabase"
 import type { Commit, Issue, PullRequest, Repository, Review } from "@/types/database"
@@ -120,6 +127,40 @@ function normalizeCommits(rows: unknown): Commit[] {
   return ((rows as Commit[] | null) ?? []).map((row) => normalizeRepositoryJoin(row))
 }
 
+function needsIdChunk(ids: string[] | undefined): boolean {
+  return Boolean(ids && ids.length > IN_FILTER_CHUNK_SIZE)
+}
+
+async function loadChunkedHistory<T extends { id: string }>(
+  options: Omit<HistoryQuery, "page" | "pageSize">,
+  load: (next: Omit<HistoryQuery, "page" | "pageSize">) => Promise<T[]>,
+  timestamp: (row: T) => string,
+): Promise<T[] | null> {
+  if (needsIdChunk(options.studentIds)) {
+    const rows: T[] = []
+    for (const studentIds of chunkIds(options.studentIds ?? [])) {
+      rows.push(...(await load({ ...options, studentIds })))
+    }
+    return dedupeHistoryRows(rows, timestamp)
+  }
+  if (needsIdChunk(options.repositoryIds)) {
+    const rows: T[] = []
+    for (const repositoryIds of chunkIds(options.repositoryIds ?? [])) {
+      rows.push(...(await load({ ...options, repositoryIds })))
+    }
+    return dedupeHistoryRows(rows, timestamp)
+  }
+  return null
+}
+
+function dedupeHistoryRows<T extends { id: string }>(rows: T[], timestamp: (row: T) => string): T[] {
+  const unique = new Map<string, T>()
+  for (const row of rows) {
+    unique.set(row.id, row)
+  }
+  return [...unique.values()].sort((left, right) => timestamp(right).localeCompare(timestamp(left)))
+}
+
 function normalizeReviews(rows: unknown): Review[] {
   return ((rows as Review[] | null) ?? []).map((row) => {
     const pullRequest = firstRelation(
@@ -169,6 +210,10 @@ export async function listAllPullRequests(options: Omit<HistoryQuery, "page" | "
   if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
     return []
   }
+  const chunked = await loadChunkedHistory(options, listAllPullRequests, (row) => row.created_at_github)
+  if (chunked) {
+    return chunked
+  }
   const client = requireSupabase()
   const rows = await fetchAllRows<PullRequest>((from, to) => {
     let request = client
@@ -212,6 +257,10 @@ export async function listAllIssues(options: Omit<HistoryQuery, "page" | "pageSi
   if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
     return []
   }
+  const chunked = await loadChunkedHistory(options, listAllIssues, (row) => row.created_at_github)
+  if (chunked) {
+    return chunked
+  }
   const client = requireSupabase()
   const rows = await fetchAllRows<Issue>((from, to) => {
     let request = client.from("issues").select(ISSUE_SELECT).order("created_at_github", { ascending: false }).range(from, to)
@@ -249,6 +298,10 @@ export async function listCommits(query: HistoryQuery): Promise<{ rows: Commit[]
 export async function listAllCommits(options: Omit<HistoryQuery, "page" | "pageSize">): Promise<Commit[]> {
   if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
     return []
+  }
+  const chunked = await loadChunkedHistory(options, listAllCommits, (row) => row.authored_at)
+  if (chunked) {
+    return chunked
   }
   const client = requireSupabase()
   const rows = await fetchAllRows<Commit>((from, to) => {
@@ -318,6 +371,10 @@ export async function listAllReviewsGiven(
   if ((options.studentIds && options.studentIds.length === 0) || hasEmptyRepositoryScope(options)) {
     return []
   }
+  const chunked = await loadChunkedHistory(options, listAllReviewsGiven, (row) => row.submitted_at ?? "")
+  if (chunked) {
+    return chunked
+  }
   const result = await listReviewsGiven({
     ...options,
     page: 1,
@@ -353,11 +410,11 @@ export async function listReviewsReceived(
     return []
   }
 
-  const reviews = await fetchAllRows<Review>((from, to) => {
+  const reviews = await fetchAllRowsForIdChunks<Review>(ids, (chunk, from, to) => {
     let request = client
       .from("reviews")
       .select(REVIEW_SELECT)
-      .in("pull_request_id", ids)
+      .in("pull_request_id", chunk)
       .order("submitted_at", { ascending: false })
       .range(from, to)
     request = applyTimestampRange(request, "submitted_at", range)
@@ -423,13 +480,15 @@ export async function listContributedRepositories(studentId: string): Promise<Re
   if (ids.length === 0) {
     return []
   }
-  const { data, error } = await client
-    .from("repositories")
-    .select("id, github_repo_id, owner, name, full_name, html_url, description")
-    .in("id", ids)
-    .order("full_name")
-  throwIfError(error, "Unable to load contributed repositories.")
-  return (data ?? []) as Repository[]
+  const repositories = await fetchAllRowsForIdChunks<Repository>(ids, (chunk, from, to) =>
+    client
+      .from("repositories")
+      .select("id, github_repo_id, owner, name, full_name, html_url, description")
+      .in("id", chunk)
+      .order("full_name")
+      .range(from, to),
+  )
+  return repositories.sort((left, right) => left.full_name.localeCompare(right.full_name))
 }
 
 export async function listRepositoryScopedRecords(options: {

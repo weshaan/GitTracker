@@ -1,6 +1,7 @@
 import { queryErrorMessage } from "@/lib/errors"
 
 const PAGE_SIZE = 1000
+export const IN_FILTER_CHUNK_SIZE = 80
 
 export async function fetchAllRows<T>(
   loadPage: (
@@ -38,4 +39,31 @@ export function firstRelation<T>(value: T | T[] | null | undefined): T | null {
     return null
   }
   return Array.isArray(value) ? (value[0] ?? null) : value
+}
+
+export function chunkIds(ids: string[], size = IN_FILTER_CHUNK_SIZE): string[][] {
+  const unique = [...new Set(ids)]
+  if (unique.length === 0) {
+    return []
+  }
+  const chunks: string[][] = []
+  for (let index = 0; index < unique.length; index += size) {
+    chunks.push(unique.slice(index, index + size))
+  }
+  return chunks
+}
+
+export async function fetchAllRowsForIdChunks<T>(
+  ids: string[],
+  loadPage: (
+    chunk: string[],
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = []
+  for (const chunk of chunkIds(ids)) {
+    rows.push(...(await fetchAllRows<T>((from, to) => loadPage(chunk, from, to))))
+  }
+  return rows
 }

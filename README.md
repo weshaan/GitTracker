@@ -113,7 +113,9 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    VALUES ('paste-auth-user-uuid', 'admin@example.com');
    ```
 
-7. Install and run the frontend:
+7. After the administrator can sign in, create the first mentor from `/mentors`. The `provision-mentor` Edge Function must already be deployed, Auth email delivery must be configured, and `/setup-password` must be listed in the Auth redirect URLs. The invited mentor sets their own password and then signs in at `/login`.
+
+8. Install and run the frontend:
 
    ```bash
    cd frontend

@@ -1,4 +1,4 @@
-import { firstRelation, throwIfError } from "@/lib/query"
+import { fetchAllRowsForIdChunks, firstRelation, throwIfError } from "@/lib/query"
 import {
   formatDaysOpen,
   groupOrganizationActivity,
@@ -166,13 +166,15 @@ async function listRepositoriesByIds(ids: string[]): Promise<Repository[]> {
     return []
   }
   const client = requireSupabase()
-  const { data, error } = await client
-    .from("repositories")
-    .select("id, github_repo_id, owner, name, full_name, html_url, description")
-    .in("id", ids)
-    .order("full_name")
-  throwIfError(error, "Unable to load contributed repositories.")
-  return (data ?? []) as Repository[]
+  const repositories = await fetchAllRowsForIdChunks<Repository>(ids, (chunk, from, to) =>
+    client
+      .from("repositories")
+      .select("id, github_repo_id, owner, name, full_name, html_url, description")
+      .in("id", chunk)
+      .order("full_name")
+      .range(from, to),
+  )
+  return repositories.sort((left, right) => left.full_name.localeCompare(right.full_name))
 }
 
 function repositoryIdsFromRecords(
@@ -207,13 +209,23 @@ function attachReviews(
 
 async function loadReviewsForPullRequests(
   pullRequests: PullRequest[],
-  mentorId?: string,
+  options?: { mentorId?: string; studentId?: string; includeEvents?: boolean },
 ): Promise<{ reviews: MentorPrReview[]; events: MentorPrReviewEvent[] }> {
-  const reviews = await listMentorPrReviews({
-    mentorId,
-    pullRequestIds: pullRequests.map((pullRequest) => pullRequest.id),
-  })
-  const events = await listMentorPrReviewEvents(reviews.map((review) => review.id))
+  if (pullRequests.length === 0) {
+    return { reviews: [], events: [] }
+  }
+
+  const pullRequestIds = new Set(pullRequests.map((pullRequest) => pullRequest.id))
+  const reviews = (
+    await listMentorPrReviews({
+      mentorId: options?.mentorId,
+      studentId: options?.studentId,
+    })
+  ).filter((review) => pullRequestIds.has(review.pull_request_id))
+  const events =
+    options?.includeEvents === false
+      ? []
+      : await listMentorPrReviewEvents(reviews.map((review) => review.id))
   return { reviews, events }
 }
 
@@ -288,7 +300,7 @@ export async function loadMentorDashboard(mentorId: string): Promise<MentorDashb
     listMentorStudentGoals({ mentorId, studentIds }),
   ])
   const repositories = await listRepositoriesByIds(repositoryIdsFromRecords(pullRequests, issues, commits))
-  const { reviews } = await loadReviewsForPullRequests(pullRequests, mentorId)
+  const { reviews } = await loadReviewsForPullRequests(pullRequests, { mentorId, includeEvents: false })
   const reviewedPullRequests = attachReviews(pullRequests, reviews, [])
   const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]))
   const studentsById = new Map(students.map((student) => [student.id, student]))
@@ -444,7 +456,10 @@ export async function loadMentorStudentWorkspace(
     listMentorStudentNotes({ mentorId, studentId: student.id }),
     listMentorStudentGoals({ mentorId, studentId: student.id }),
   ])
-  const { reviews, events } = await loadReviewsForPullRequests(pullRequests, mentorId)
+  const { reviews, events } = await loadReviewsForPullRequests(pullRequests, {
+    mentorId,
+    studentId: student.id,
+  })
   const reviewedPullRequests = sortPullRequestsForReview(attachReviews(pullRequests, reviews, events))
   const repositories = await listRepositoriesByIds(repositoryIdsFromRecords(pullRequests, issues, commits))
   const stats = studentContributionStats({
@@ -491,15 +506,17 @@ async function listStudentsForMentoringRecords(studentIds: string[]): Promise<As
     return []
   }
   const client = requireSupabase()
-  const { data, error } = await client
-    .from("students")
-    .select(
-      "id, full_name, github_username, github_name, profile_url, avatar_url, is_active, cohort_id, cohorts(id, name)",
-    )
-    .in("id", studentIds)
-    .order("github_username")
-  throwIfError(error, "Unable to load students for mentoring records.")
-  return ((data ?? []) as Array<StudentJoin>).map((student) => ({
+  const data = await fetchAllRowsForIdChunks<StudentJoin>(studentIds, (chunk, from, to) =>
+    client
+      .from("students")
+      .select(
+        "id, full_name, github_username, github_name, profile_url, avatar_url, is_active, cohort_id, cohorts(id, name)",
+      )
+      .in("id", chunk)
+      .order("github_username")
+      .range(from, to),
+  )
+  return data.map((student) => ({
     id: student.id,
     full_name: student.full_name,
     github_username: student.github_username,
@@ -514,9 +531,12 @@ async function listStudentsForMentoringRecords(studentIds: string[]): Promise<As
   }))
 }
 
-export async function loadMentorMentoringRecords(mentorId: string): Promise<MentorStudentMentoringRecord[]> {
+export async function loadMentorMentoringRecords(
+  mentorId: string,
+  assignedStudents?: AssignedStudent[],
+): Promise<MentorStudentMentoringRecord[]> {
   const [assigned, notes, goals] = await Promise.all([
-    listAssignedStudents(mentorId),
+    assignedStudents ? Promise.resolve(assignedStudents) : listAssignedStudents(mentorId),
     listMentorStudentNotes({ mentorId }),
     listMentorStudentGoals({ mentorId }),
   ])
@@ -554,8 +574,11 @@ export type MentorReviewProgress = {
   students: MentorStudentReviewProgress[]
 }
 
-export async function loadMentorReviewProgress(mentorId: string): Promise<MentorReviewProgress> {
-  const students = await listAssignedStudents(mentorId)
+export async function loadMentorReviewProgress(
+  mentorId: string,
+  assignedStudents?: AssignedStudent[],
+): Promise<MentorReviewProgress> {
+  const students = assignedStudents ?? (await listAssignedStudents(mentorId))
   if (students.length === 0) {
     return {
       assignedStudentCount: 0,
@@ -573,7 +596,7 @@ export async function loadMentorReviewProgress(mentorId: string): Promise<Mentor
     studentIds: students.map((student) => student.id),
     range: lifetimeRange(),
   })
-  const { reviews, events } = await loadReviewsForPullRequests(pullRequests, mentorId)
+  const { reviews, events } = await loadReviewsForPullRequests(pullRequests, { mentorId })
   const reviewedPullRequests = sortPullRequestsForReview(attachReviews(pullRequests, reviews, events))
 
   return {

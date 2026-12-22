@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/layout/ErrorState"
 import { GithubLink } from "@/components/layout/GithubLink"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { PaginationBar } from "@/components/layout/PaginationBar"
 import { AssignMentorDialog } from "@/components/mentors/AssignMentorDialog"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorFormDialog } from "@/components/mentors/MentorFormDialog"
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/table"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
+import { pageCount, paginate } from "@/lib/pagination"
 import {
   assignStudentsToMentor,
   listMentors,
@@ -47,6 +49,7 @@ export function MentorsPage() {
   const [assignStudent, setAssignStudent] = useState<UnassignedStudent | null>(null)
   const [assignError, setAssignError] = useState<string | null>(null)
   const [assigning, setAssigning] = useState(false)
+  const [unassignedPage, setUnassignedPage] = useState(1)
 
   const state = useAsync(async () => {
     const [mentors, unassigned] = await Promise.all([listMentors(), listUnassignedStudents()])
@@ -130,6 +133,13 @@ export function MentorsPage() {
       </div>
     )
   }
+
+  const unassignedPageSize = 20
+  const safeUnassignedPage = Math.min(
+    unassignedPage,
+    pageCount(state.data.unassigned.length, unassignedPageSize),
+  )
+  const pagedUnassigned = paginate(state.data.unassigned, safeUnassignedPage, unassignedPageSize)
 
   return (
     <div className="space-y-8">
@@ -269,7 +279,7 @@ export function MentorsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {state.data.unassigned.map((student) => (
+              {pagedUnassigned.map((student) => (
                 <TableRow key={student.id}>
                   <TableCell>{mentorStudentDisplayName(student)}</TableCell>
                   <TableCell>{student.github_username}</TableCell>
@@ -296,6 +306,14 @@ export function MentorsPage() {
             </TableBody>
           </Table>
         )}
+        {state.data.unassigned.length > unassignedPageSize ? (
+          <PaginationBar
+            page={safeUnassignedPage}
+            pageSize={unassignedPageSize}
+            total={state.data.unassigned.length}
+            onPageChange={setUnassignedPage}
+          />
+        ) : null}
       </section>
 
       <MentorFormDialog

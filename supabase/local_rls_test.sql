@@ -432,6 +432,20 @@ BEGIN
   ) VALUES
     (9001, student_one, repository_id, 1, 'Assigned one PR', 'open', false, now(), now(), 'https://github.com/example-org/tracker/pull/1'),
     (9002, student_two, repository_id, 2, 'Assigned two PR', 'open', false, now(), now(), 'https://github.com/example-org/tracker/pull/2');
+
+  INSERT INTO public.reviews (github_review_id, pull_request_id, state, submitted_at, html_url)
+  SELECT 9001, id, 'COMMENTED', now(), 'https://github.com/example-org/tracker/pull/1#pullrequestreview-9001'
+  FROM public.pull_requests
+  WHERE title = 'Assigned one PR';
+
+  INSERT INTO public.daily_snapshots (student_id, date, commits)
+  VALUES (student_one, DATE '2026-12-22', 1);
+
+  INSERT INTO public.sync_runs (status, total_students, successful_students, completed_at)
+  VALUES ('completed', 1, 1, now());
+
+  INSERT INTO public.student_sync_states (student_id, status, last_synced_at)
+  VALUES (student_one, 'success', now());
 END
 $$;
 RESET ROLE;
@@ -467,6 +481,38 @@ BEGIN
     WHEN insufficient_privilege THEN
       NULL;
   END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  review_count integer;
+  snapshot_count integer;
+  sync_count integer;
+  sync_state_count integer;
+BEGIN
+  SELECT count(*) INTO review_count FROM public.reviews;
+  IF review_count <> 0 THEN
+    RAISE EXCEPTION 'mentor could read GitHub review records';
+  END IF;
+
+  SELECT count(*) INTO snapshot_count FROM public.daily_snapshots;
+  IF snapshot_count <> 0 THEN
+    RAISE EXCEPTION 'mentor could read daily snapshots';
+  END IF;
+
+  SELECT count(*) INTO sync_count FROM public.sync_runs;
+  IF sync_count <> 0 THEN
+    RAISE EXCEPTION 'mentor could read sync runs';
+  END IF;
+
+  SELECT count(*) INTO sync_state_count FROM public.student_sync_states;
+  IF sync_state_count <> 0 THEN
+    RAISE EXCEPTION 'mentor could read student sync states';
+  END IF;
 END
 $$;
 RESET ROLE;
@@ -727,6 +773,39 @@ BEGIN
       NULL;
     WHEN check_violation THEN
       NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  student_one uuid;
+  mentor_two uuid;
+BEGIN
+  SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
+  SELECT id INTO mentor_two FROM public.mentors WHERE user_id = '55555555-5555-5555-5555-555555555555';
+
+  BEGIN
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+    VALUES (
+      COALESCE(mentor_two, '00000000-0000-0000-0000-000000000099'),
+      student_one,
+      'general',
+      'Forged mentor identity.'
+    );
+    RAISE EXCEPTION 'mentor could forge another mentor id on a note';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN check_violation THEN
+      NULL;
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE '%mentor could forge%' THEN
+        RAISE;
+      END IF;
   END;
 END
 $$;
@@ -1030,10 +1109,28 @@ SELECT set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444
 DO $$
 DECLARE
   student_count integer;
+  note_count integer;
+  goal_count integer;
+  review_count integer;
 BEGIN
   SELECT count(*) INTO student_count FROM public.students;
   IF student_count <> 0 THEN
     RAISE EXCEPTION 'inactive mentor could read students';
+  END IF;
+
+  SELECT count(*) INTO note_count FROM public.mentor_student_notes;
+  IF note_count <> 0 THEN
+    RAISE EXCEPTION 'inactive mentor could read mentoring notes';
+  END IF;
+
+  SELECT count(*) INTO goal_count FROM public.mentor_student_goals;
+  IF goal_count <> 0 THEN
+    RAISE EXCEPTION 'inactive mentor could read mentoring goals';
+  END IF;
+
+  SELECT count(*) INTO review_count FROM public.mentor_pr_reviews;
+  IF review_count <> 0 THEN
+    RAISE EXCEPTION 'inactive mentor could read pull request reviews';
   END IF;
 END
 $$;

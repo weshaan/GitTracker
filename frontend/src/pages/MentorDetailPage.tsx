@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/layout/ErrorState"
 import { GithubLink } from "@/components/layout/GithubLink"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { PaginationBar } from "@/components/layout/PaginationBar"
 import { AssignStudentsDialog } from "@/components/mentors/AssignStudentsDialog"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorFormDialog } from "@/components/mentors/MentorFormDialog"
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/table"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
+import { pageCount, paginate } from "@/lib/pagination"
 import { loadMentorMentoringRecords, loadMentorReviewProgress } from "@/services/mentor-workspace"
 import {
   assignStudentsToMentor,
@@ -55,6 +57,9 @@ export function MentorDetailPage() {
   const [statusOpen, setStatusOpen] = useState(false)
   const [statusSaving, setStatusSaving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [studentPage, setStudentPage] = useState(1)
+  const [reviewPage, setReviewPage] = useState(1)
+  const [recordPage, setRecordPage] = useState(1)
 
   const state = useAsync(async () => {
     if (!mentorId) {
@@ -64,11 +69,11 @@ export function MentorDetailPage() {
     if (!mentor) {
       throw new Error("Mentor not found.")
     }
-    const [students, unassigned, reviewProgress, mentoringRecords] = await Promise.all([
-      listAssignedStudents(mentor.id),
+    const students = await listAssignedStudents(mentor.id)
+    const [unassigned, reviewProgress, mentoringRecords] = await Promise.all([
       listUnassignedStudents(),
-      loadMentorReviewProgress(mentor.id),
-      loadMentorMentoringRecords(mentor.id),
+      loadMentorReviewProgress(mentor.id, students),
+      loadMentorMentoringRecords(mentor.id, students),
     ])
     return { mentor, students, unassigned, reviewProgress, mentoringRecords }
   }, mentorId ?? "missing-mentor")
@@ -179,6 +184,15 @@ export function MentorDetailPage() {
   }
 
   const { mentor, students, unassigned, reviewProgress, mentoringRecords } = state.data
+  const studentPageSize = 20
+  const reviewPageSize = 5
+  const recordPageSize = 5
+  const safeStudentPage = Math.min(studentPage, pageCount(students.length, studentPageSize))
+  const safeReviewPage = Math.min(reviewPage, pageCount(reviewProgress.students.length, reviewPageSize))
+  const safeRecordPage = Math.min(recordPage, pageCount(mentoringRecords.length, recordPageSize))
+  const pagedStudents = paginate(students, safeStudentPage, studentPageSize)
+  const pagedReviewStudents = paginate(reviewProgress.students, safeReviewPage, reviewPageSize)
+  const pagedMentoringRecords = paginate(mentoringRecords, safeRecordPage, recordPageSize)
 
   return (
     <div className="space-y-6">
@@ -280,7 +294,7 @@ export function MentorDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {students.map((student) => (
+              {pagedStudents.map((student) => (
                 <TableRow key={student.assignment_id}>
                   <TableCell>
                     <Link to={`/students/${student.id}`} className="underline-offset-4 hover:underline">
@@ -304,6 +318,14 @@ export function MentorDetailPage() {
             </TableBody>
           </Table>
         )}
+        {students.length > studentPageSize ? (
+          <PaginationBar
+            page={safeStudentPage}
+            pageSize={studentPageSize}
+            total={students.length}
+            onPageChange={setStudentPage}
+          />
+        ) : null}
       </section>
 
       <section className="space-y-4">
@@ -319,7 +341,7 @@ export function MentorDetailPage() {
             description="Assign students to inspect their pull request review status."
           />
         ) : (
-          reviewProgress.students.map((entry) => (
+          pagedReviewStudents.map((entry) => (
             <Card key={entry.student.id}>
               <CardHeader>
                 <CardTitle>{mentorStudentDisplayName(entry.student)}</CardTitle>
@@ -337,6 +359,14 @@ export function MentorDetailPage() {
             </Card>
           ))
         )}
+        {reviewProgress.students.length > reviewPageSize ? (
+          <PaginationBar
+            page={safeReviewPage}
+            pageSize={reviewPageSize}
+            total={reviewProgress.students.length}
+            onPageChange={setReviewPage}
+          />
+        ) : null}
       </section>
 
       <section className="space-y-4">
@@ -352,7 +382,7 @@ export function MentorDetailPage() {
             description="Assign students to inspect their mentoring notes and goals."
           />
         ) : (
-          mentoringRecords.map((entry) => (
+          pagedMentoringRecords.map((entry) => (
             <Card key={entry.student.id}>
               <CardHeader>
                 <CardTitle>{mentorStudentDisplayName(entry.student)}</CardTitle>
@@ -380,6 +410,14 @@ export function MentorDetailPage() {
             </Card>
           ))
         )}
+        {mentoringRecords.length > recordPageSize ? (
+          <PaginationBar
+            page={safeRecordPage}
+            pageSize={recordPageSize}
+            total={mentoringRecords.length}
+            onPageChange={setRecordPage}
+          />
+        ) : null}
       </section>
 
       <MentorFormDialog

@@ -1,4 +1,4 @@
-import { fetchAllRows, throwIfError } from "@/lib/query"
+import { fetchAllRows, fetchAllRowsForIdChunks, throwIfError } from "@/lib/query"
 import { requireSupabase } from "@/lib/supabase"
 import type {
   MentorGoalPriority,
@@ -40,7 +40,7 @@ export async function listMentorStudentNotes(options?: {
     return []
   }
   const client = requireSupabase()
-  return fetchAllRows<MentorStudentNote>((from, to) => {
+  const loadPage = (studentIds: string[] | undefined, from: number, to: number) => {
     let request = client
       .from("mentor_student_notes")
       .select(NOTE_SELECT)
@@ -52,11 +52,19 @@ export async function listMentorStudentNotes(options?: {
     if (options?.studentId) {
       request = request.eq("student_id", options.studentId)
     }
-    if (options?.studentIds) {
-      request = request.in("student_id", options.studentIds)
+    if (studentIds) {
+      request = request.in("student_id", studentIds)
     }
     return request
-  })
+  }
+
+  if (options?.studentIds) {
+    return fetchAllRowsForIdChunks<MentorStudentNote>(options.studentIds, (chunk, from, to) =>
+      loadPage(chunk, from, to),
+    )
+  }
+
+  return fetchAllRows<MentorStudentNote>((from, to) => loadPage(undefined, from, to))
 }
 
 export async function listMentorStudentGoals(options?: {
@@ -68,7 +76,7 @@ export async function listMentorStudentGoals(options?: {
     return []
   }
   const client = requireSupabase()
-  return fetchAllRows<MentorStudentGoal>((from, to) => {
+  const loadPage = (studentIds: string[] | undefined, from: number, to: number) => {
     let request = client
       .from("mentor_student_goals")
       .select(GOAL_SELECT)
@@ -80,11 +88,19 @@ export async function listMentorStudentGoals(options?: {
     if (options?.studentId) {
       request = request.eq("student_id", options.studentId)
     }
-    if (options?.studentIds) {
-      request = request.in("student_id", options.studentIds)
+    if (studentIds) {
+      request = request.in("student_id", studentIds)
     }
     return request
-  })
+  }
+
+  if (options?.studentIds) {
+    return fetchAllRowsForIdChunks<MentorStudentGoal>(options.studentIds, (chunk, from, to) =>
+      loadPage(chunk, from, to),
+    )
+  }
+
+  return fetchAllRows<MentorStudentGoal>((from, to) => loadPage(undefined, from, to))
 }
 
 export async function createMentorStudentNote(input: MentorNoteInput): Promise<MentorStudentNote> {
