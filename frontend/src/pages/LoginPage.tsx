@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { useNavigate } from "react-router-dom"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/hooks/auth-context"
-import { mapAuthError, validateLoginInput } from "@/lib/auth-errors"
+import { homePathForRole, mapAuthError, validateLoginInput } from "@/lib/auth-errors"
 
 export function LoginPage() {
   const { signIn, error: sessionError } = useAuth()
@@ -35,8 +35,8 @@ export function LoginPage() {
     setFormError(null)
 
     try {
-      await signIn(email, password)
-      navigate("/", { replace: true })
+      const role = await signIn(email, password)
+      navigate(homePathForRole(role), { replace: true })
     } catch (caught) {
       setFormError(mapAuthError(caught))
     } finally {
@@ -50,9 +50,9 @@ export function LoginPage() {
     <div className="flex min-h-svh items-center justify-center bg-muted/40 px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Administrator login</CardTitle>
+          <CardTitle>Sign in</CardTitle>
           <CardDescription>
-            Sign in with the administrator account created in Supabase. Public
+            Sign in with an authorized administrator or mentor account. Public
             signup is disabled.
           </CardDescription>
         </CardHeader>
@@ -92,13 +92,6 @@ export function LoginPage() {
               {isSubmitting ? "Signing in..." : "Sign in"}
             </Button>
           </form>
-          <p className="mt-4 text-center text-sm text-muted-foreground">
-            Students can read the{" "}
-            <Link to="/playbook" className="underline underline-offset-4">
-              Open Source Contributor Playbook
-            </Link>
-            .
-          </p>
         </CardContent>
       </Card>
     </div>

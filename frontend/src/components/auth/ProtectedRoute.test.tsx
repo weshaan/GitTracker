@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { GuestRoute } from "@/components/auth/GuestRoute"
+import { MentorRoute } from "@/components/auth/MentorRoute"
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute"
 import type { AuthContextValue } from "@/types/auth"
 
@@ -16,12 +17,15 @@ function renderRoutes(initialPath: string) {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
-        <Route path="/playbook" element={<div>Playbook screen</div>} />
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<div>Login screen</div>} />
         </Route>
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<div>Dashboard screen</div>} />
+          <Route path="/students" element={<div>Students screen</div>} />
+        </Route>
+        <Route element={<MentorRoute />}>
+          <Route path="/mentor" element={<div>Mentor workspace</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -35,7 +39,10 @@ function authValue(
     status: "unauthenticated",
     session: null,
     user: null,
+    role: null,
     isAdmin: false,
+    isMentor: false,
+    mentor: null,
     error: null,
     signIn: vi.fn(),
     signOut: vi.fn(),
@@ -58,6 +65,7 @@ describe("route protection", () => {
     useAuthMock.mockReturnValue(
       authValue({
         status: "authenticated",
+        role: "admin",
         isAdmin: true,
       }),
     )
@@ -69,6 +77,7 @@ describe("route protection", () => {
     useAuthMock.mockReturnValue(
       authValue({
         status: "authenticated",
+        role: "admin",
         isAdmin: true,
       }),
     )
@@ -82,9 +91,57 @@ describe("route protection", () => {
     expect(screen.getByText("Checking session")).toBeInTheDocument()
   })
 
-  it("lets unauthenticated readers open the playbook", () => {
+  it("sends authenticated mentors to the mentor workspace", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/login")
+    expect(screen.getByText("Mentor workspace")).toBeInTheDocument()
+  })
+
+  it("lets mentors open the mentor workspace", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/mentor")
+    expect(screen.getByText("Mentor workspace")).toBeInTheDocument()
+  })
+
+  it("keeps mentors out of administrator pages", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/students")
+    expect(screen.getByText("Mentor workspace")).toBeInTheDocument()
+  })
+
+  it("keeps administrators out of the mentor workspace", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "admin",
+        isAdmin: true,
+      }),
+    )
+    renderRoutes("/mentor")
+    expect(screen.getByText("Dashboard screen")).toBeInTheDocument()
+  })
+
+  it("redirects unauthenticated users away from the mentor workspace", () => {
     useAuthMock.mockReturnValue(authValue())
-    renderRoutes("/playbook")
-    expect(screen.getByText("Playbook screen")).toBeInTheDocument()
+    renderRoutes("/mentor")
+    expect(screen.getByText("Login screen")).toBeInTheDocument()
   })
 })

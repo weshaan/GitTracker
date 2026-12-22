@@ -1,7 +1,9 @@
 const INVALID_CREDENTIALS_MESSAGE = "Invalid email or password."
 const GENERIC_AUTH_MESSAGE = "Unable to sign in. Please try again."
-const NOT_ADMIN_MESSAGE =
-  "This account is not authorized to access the admin application."
+const NOT_AUTHORIZED_MESSAGE =
+  "This account is not authorized to access this application."
+const INACTIVE_MENTOR_MESSAGE =
+  "This mentor account is inactive and cannot access the workspace."
 
 export function mapAuthError(error: unknown): string {
   if (!error) {
@@ -29,8 +31,15 @@ export function mapAuthError(error: unknown): string {
     return INVALID_CREDENTIALS_MESSAGE
   }
 
-  if (normalized.includes("not authorized") || normalized.includes("not an admin")) {
-    return NOT_ADMIN_MESSAGE
+  if (normalized.includes("inactive")) {
+    return INACTIVE_MENTOR_MESSAGE
+  }
+
+  if (
+    normalized.includes("not authorized") ||
+    normalized.includes("not an admin")
+  ) {
+    return NOT_AUTHORIZED_MESSAGE
   }
 
   if (normalized.includes("network") || normalized.includes("fetch")) {
@@ -45,7 +54,15 @@ export function mapAuthError(error: unknown): string {
 }
 
 export function getNotAdminMessage(): string {
-  return NOT_ADMIN_MESSAGE
+  return NOT_AUTHORIZED_MESSAGE
+}
+
+export function getNotAuthorizedMessage(): string {
+  return NOT_AUTHORIZED_MESSAGE
+}
+
+export function getInactiveMentorMessage(): string {
+  return INACTIVE_MENTOR_MESSAGE
 }
 
 export function validateLoginInput(email: string, password: string): string | null {
@@ -64,4 +81,8 @@ export function validateLoginInput(email: string, password: string): string | nu
   }
 
   return null
+}
+
+export function homePathForRole(role: "admin" | "mentor"): string {
+  return role === "mentor" ? "/mentor" : "/"
 }

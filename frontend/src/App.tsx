@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 
 import { GuestRoute } from "@/components/auth/GuestRoute"
+import { MentorRoute } from "@/components/auth/MentorRoute"
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute"
 import { ConfigErrorScreen } from "@/components/layout/ConfigErrorScreen"
 import { AuthProvider } from "@/hooks/AuthProvider"
@@ -11,8 +12,8 @@ import { CohortsPage } from "@/pages/CohortsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { GsocOrganizationsPage } from "@/pages/GsocOrganizationsPage"
 import { LoginPage } from "@/pages/LoginPage"
+import { MentorHomePage } from "@/pages/MentorHomePage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
-import { PlaybookPage } from "@/pages/PlaybookPage"
 import { ReportsPage } from "@/pages/ReportsPage"
 import { StudentProfilePage } from "@/pages/StudentProfilePage"
 import { StudentsPage } from "@/pages/StudentsPage"
@@ -23,11 +24,6 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/playbook" element={<PlaybookPage />} />
-          <Route
-            path="/The-Open-Source-Contributor-Playbook.pdf"
-            element={<Navigate to="/playbook" replace />}
-          />
           {supabaseConfigError ? (
             <Route
               path="*"
@@ -51,6 +47,11 @@ export default function App() {
                 <Route path="/gsoc-organizations" element={<GsocOrganizationsPage />} />
                 <Route path="/sync" element={<SyncPage />} />
               </Route>
+            </Route>
+          )}
+          {supabaseConfigError ? null : (
+            <Route element={<MentorRoute />}>
+              <Route path="/mentor" element={<MentorHomePage />} />
             </Route>
           )}
           {supabaseConfigError ? null : (

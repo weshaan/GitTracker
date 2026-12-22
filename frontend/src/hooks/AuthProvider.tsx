@@ -8,26 +8,26 @@ import {
 import type { Session, User } from "@supabase/supabase-js"
 
 import { AuthContext } from "@/hooks/auth-context"
-import { getNotAdminMessage, mapAuthError } from "@/lib/auth-errors"
+import {
+  getNotAuthorizedMessage,
+  mapAuthError,
+} from "@/lib/auth-errors"
 import { supabase, supabaseConfigError } from "@/lib/supabase"
 import {
-  fetchAdminRecord,
+  AuthError,
+  resolveAccess,
   signInWithEmailPassword,
   signOutCurrentUser,
 } from "@/services/auth"
-import type { AuthContextValue, AuthStatus } from "@/types/auth"
+import type {
+  AppRole,
+  AuthContextValue,
+  AuthStatus,
+  MentorRecord,
+} from "@/types/auth"
 
 type AuthProviderProps = {
   children: ReactNode
-}
-
-async function resolveAdminAccess(user: User | null): Promise<boolean> {
-  if (!user) {
-    return false
-  }
-
-  const admin = await fetchAdminRecord(user.id)
-  return admin !== null
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
@@ -36,43 +36,50 @@ export function AuthProvider({ children }: AuthProviderProps) {
   )
   const [session, setSession] = useState<Session | null>(null)
   const [user, setUser] = useState<User | null>(null)
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [role, setRole] = useState<AppRole | null>(null)
+  const [mentor, setMentor] = useState<MentorRecord | null>(null)
   const [error, setError] = useState<string | null>(supabaseConfigError)
+
+  const clearSession = useCallback((nextError: string | null = null) => {
+    setSession(null)
+    setUser(null)
+    setRole(null)
+    setMentor(null)
+    setError(nextError)
+    setStatus("unauthenticated")
+  }, [])
 
   const applySession = useCallback(async (nextSession: Session | null) => {
     if (!nextSession?.user) {
-      setSession(null)
-      setUser(null)
-      setIsAdmin(false)
-      setStatus("unauthenticated")
+      clearSession()
       return
     }
 
     try {
-      const admin = await resolveAdminAccess(nextSession.user)
-      if (!admin) {
+      const access = await resolveAccess(nextSession.user.id)
+      if (!access) {
         await signOutCurrentUser()
-        setSession(null)
-        setUser(null)
-        setIsAdmin(false)
-        setError(getNotAdminMessage())
-        setStatus("unauthenticated")
+        clearSession(getNotAuthorizedMessage())
         return
       }
 
       setSession(nextSession)
       setUser(nextSession.user)
-      setIsAdmin(true)
+      setRole(access.role)
+      setMentor(access.mentor)
       setError(null)
       setStatus("authenticated")
     } catch (caught) {
-      setSession(null)
-      setUser(null)
-      setIsAdmin(false)
-      setError(mapAuthError(caught))
-      setStatus("unauthenticated")
+      try {
+        await signOutCurrentUser()
+      } catch {
+        // Keep the local session cleared even if sign-out fails.
+      }
+      clearSession(
+        caught instanceof AuthError ? caught.message : mapAuthError(caught),
+      )
     }
-  }, [])
+  }, [clearSession])
 
   useEffect(() => {
     if (!supabase) {
@@ -122,29 +129,31 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const result = await signInWithEmailPassword(email, password)
     setSession(result.session)
     setUser(result.user)
-    setIsAdmin(true)
+    setRole(result.access.role)
+    setMentor(result.access.mentor)
     setStatus("authenticated")
+    return result.access.role
   }, [])
 
   const signOut = useCallback(async () => {
     await signOutCurrentUser()
-    setSession(null)
-    setUser(null)
-    setIsAdmin(false)
-    setStatus("unauthenticated")
-  }, [])
+    clearSession()
+  }, [clearSession])
 
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
       session,
       user,
-      isAdmin,
+      role,
+      isAdmin: role === "admin",
+      isMentor: role === "mentor",
+      mentor,
       error,
       signIn,
       signOut,
     }),
-    [status, session, user, isAdmin, error, signIn, signOut],
+    [status, session, user, role, mentor, error, signIn, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

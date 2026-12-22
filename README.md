@@ -1,6 +1,6 @@
 # Open Source Progress Tracker
 
-Admin-only application for tracking public GitHub contributions of enrolled students. Students can read the Open Source Contributor Playbook at `/playbook` without signing in.
+Application for tracking public GitHub contributions of enrolled students. Administrators manage the tracker. Mentors sign in to a separate workspace.
 
 This repository contains Milestone 1 (foundation and database), Milestone 2 (GitHub integration engine), Milestone 3 (admin dashboard and analytics), Milestone 4 (automated GitHub synchronization), and Milestone 5 (deployment and production readiness).
 
@@ -18,7 +18,7 @@ GitHub Actions
   -> Supabase with the service-role key
 ```
 
-Administrators sign in through the Vercel site. The browser never receives the GitHub token or the Supabase service-role key. GitHub Actions is the only production writer of contribution records.
+Administrators and mentors sign in through the Vercel site. The browser never receives the GitHub token or the Supabase service-role key. GitHub Actions is the only production writer of contribution records. Mentor accounts are provisioned by a Supabase Edge Function that keeps the service-role key on the server.
 
 ## Stack
 
@@ -97,6 +97,8 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    - `supabase/migrations/20261220220000_gsoc_organizations.sql`
    - `supabase/migrations/20261220230000_gsoc_repositories.sql`
    - `supabase/migrations/20261221010000_gsoc_verified_owners.sql`
+   - `supabase/migrations/20261221100000_student_full_name.sql`
+   - `supabase/migrations/20261222180000_mentors.sql`
 
 5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
@@ -146,19 +148,23 @@ From `frontend/`:
 
 ## Authentication and access control
 
-- Only administrators can use the tracker pages.
+- Administrators and mentors use the same `/login` page.
 - There is no public signup page. `/signup` redirects to `/login`.
 - Public signup is disabled in the hosted Supabase project.
-- Unauthenticated users are redirected to `/login`, except for `/playbook`.
-- `/playbook` serves The Open Source Contributor Playbook as HTML. The PDF is not hosted on the site.
-- Authenticated users who are not on the `admins` allowlist cannot read application records.
+- Unauthenticated users are redirected to `/login`.
+- Roles come from `public.admins` and `public.mentors`, not from Auth metadata.
+- Administrators land on the existing dashboard and keep every current admin page.
+- Active mentors land on `/mentor` and cannot open administrator routes.
+- Inactive mentors cannot access the mentor workspace.
+- Authenticated users who are neither administrators nor active mentors cannot read application records.
 - Every application table has RLS enabled and forced.
 - Unauthenticated (`anon`) clients have no table grants.
-- Authenticated access requires `public.is_admin()`.
+- Administrator access to tracker data still requires `public.is_admin()`.
+- Mentor accounts are created only through the `provision-mentor` Edge Function. Mentors cannot create administrator accounts or change their own role.
 
 ## Database
 
-Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`.
+Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`.
 
 `students.github_user_id` is the long-term GitHub identity because usernames can change.
 
@@ -189,7 +195,6 @@ The CLI looks up enrolled students. It does not create them.
 
 After signing in, administrators can:
 
-- Open the Open Source Contributor Playbook
 - View contribution metrics, charts, student activity, and recent events
 - Filter by UTC date range, cohort, student, contribution type, and repository
 - Enroll, edit, deactivate, and CSV-import students by student name and GitHub username
@@ -287,7 +292,7 @@ Never commit dumps, `.env` files, or student exports.
 
 Troubleshooting:
 
-- Login fails: confirm the Auth user exists, the password is correct, and the user is in `public.admins`.
+- Login fails: confirm the Auth user exists, the password is correct, and the user is in `public.admins` or is an active row in `public.mentors`.
 - Dashboard is empty after login: confirm RLS migrations were applied and the signed-in user is allowlisted.
 - Direct URL refresh returns 404: confirm the Vercel project uses the Vite SPA rewrite.
 - Sync fails for one student: open `/sync`, read the stored error, then retry with `failed_only=true`.

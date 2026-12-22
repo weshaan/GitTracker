@@ -2,7 +2,6 @@ import { useState } from "react"
 import { NavLink, Outlet } from "react-router-dom"
 import {
   BarChart3,
-  BookOpen,
   Building2,
   FolderKanban,
   LayoutDashboard,
@@ -32,7 +31,6 @@ const navItems = [
   { to: "/cohorts", label: "Cohorts", icon: FolderKanban },
   { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/gsoc-organizations", label: "GSoC organisations", icon: Building2 },
-  { to: "/playbook", label: "Playbook", icon: BookOpen },
   { to: "/sync", label: "Sync", icon: RefreshCw },
 ]
 

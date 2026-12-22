@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  getInactiveMentorMessage,
   getNotAdminMessage,
+  homePathForRole,
   mapAuthError,
   validateLoginInput,
 } from "@/lib/auth-errors"
@@ -39,6 +41,17 @@ describe("mapAuthError", () => {
     expect(mapAuthError(new Error(getNotAdminMessage()))).toBe(
       getNotAdminMessage(),
     )
+  })
+
+  it("maps inactive mentor access", () => {
+    expect(mapAuthError(new Error(getInactiveMentorMessage()))).toBe(
+      getInactiveMentorMessage(),
+    )
+  })
+
+  it("sends mentors to the mentor workspace", () => {
+    expect(homePathForRole("mentor")).toBe("/mentor")
+    expect(homePathForRole("admin")).toBe("/")
   })
 
   it("maps network failures", () => {

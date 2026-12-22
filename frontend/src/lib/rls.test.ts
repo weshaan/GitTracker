@@ -59,6 +59,20 @@ describe("RLS-protected data access", () => {
     expect(migration).toContain("ADD COLUMN IF NOT EXISTS verified_owners text[]")
   })
 
+  it("keeps mentor records behind administrator and self-read policies", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261222180000_mentors.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("CREATE TABLE public.mentors")
+    expect(migration).toContain("ALTER TABLE public.mentors ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("mentors_admin_select")
+    expect(migration).toContain("mentors_select_own")
+    expect(migration).toContain("public.is_admin()")
+    expect(migration).toContain("REVOKE ALL ON TABLE public.mentors FROM anon, authenticated, PUBLIC")
+    expect(migration).not.toContain("mentors_self_update")
+  })
+
   it("stores administrator-entered student names separately from GitHub profile names", () => {
     const migration = readFileSync(
       path.join(repoRoot, "supabase/migrations/20261221100000_student_full_name.sql"),
@@ -74,5 +88,20 @@ describe("RLS-protected data access", () => {
     expect(envSource).toContain("VITE_SUPABASE_ANON_KEY")
     expect(envSource).not.toContain("VITE_SUPABASE_SERVICE_ROLE")
     expect(supabaseSource).not.toContain("SERVICE_ROLE")
+  })
+
+  it("keeps mentor provisioning on the server", () => {
+    const functionSource = readFileSync(
+      path.join(repoRoot, "supabase/functions/provision-mentor/index.ts"),
+      "utf8",
+    )
+    const frontendMentors = readFileSync(
+      path.join(repoRoot, "frontend/src/services/mentors.ts"),
+      "utf8",
+    )
+    expect(functionSource).toContain("SUPABASE_SERVICE_ROLE_KEY")
+    expect(functionSource).toContain("Only administrators can provision mentor accounts.")
+    expect(frontendMentors).toContain('functions.invoke("provision-mentor"')
+    expect(frontendMentors).not.toContain("SERVICE_ROLE")
   })
 })
