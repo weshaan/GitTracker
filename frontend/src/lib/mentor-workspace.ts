@@ -14,6 +14,14 @@ import type {
 } from "@/types/database"
 
 export type PullRequestFilter = "all" | "open" | "merged" | "closed"
+export type ReviewStatusFilter = "all" | "awaiting" | "reviewed"
+
+export type MentorPrReviewSummary = {
+  openPullRequests: number
+  reviewedPullRequests: number
+  pendingPullRequests: number
+  completionPercent: number | null
+}
 
 export type OrganizationKind = "gsoc" | "other"
 
@@ -111,6 +119,78 @@ export function sortPullRequestsByRecentActivity<T extends Pick<PullRequest, "up
     const rightTime = right.updated_at_github || right.created_at_github
     return rightTime.localeCompare(leftTime)
   })
+}
+
+export function isPullRequestReviewed(review: { status: boolean } | null | undefined): boolean {
+  return review?.status === true
+}
+
+export function filterPullRequestsByReviewStatus<T extends { mentorReview?: { status: boolean } | null }>(
+  pullRequests: T[],
+  filter: ReviewStatusFilter,
+): T[] {
+  if (filter === "all") {
+    return pullRequests
+  }
+  return pullRequests.filter((pullRequest) =>
+    filter === "reviewed" ? isPullRequestReviewed(pullRequest.mentorReview) : !isPullRequestReviewed(pullRequest.mentorReview),
+  )
+}
+
+export function sortPullRequestsForReview<
+  T extends Pick<PullRequest, "state" | "is_merged" | "updated_at_github" | "created_at_github"> & {
+    mentorReview?: { status: boolean } | null
+  },
+>(pullRequests: T[]): T[] {
+  return [...pullRequests].sort((left, right) => {
+    const leftOpen = classifyPullRequest(left) === "open" ? 0 : 1
+    const rightOpen = classifyPullRequest(right) === "open" ? 0 : 1
+    if (leftOpen !== rightOpen) {
+      return leftOpen - rightOpen
+    }
+    const leftPending = isPullRequestReviewed(left.mentorReview) ? 1 : 0
+    const rightPending = isPullRequestReviewed(right.mentorReview) ? 1 : 0
+    if (leftPending !== rightPending) {
+      return leftPending - rightPending
+    }
+    const leftTime = left.updated_at_github || left.created_at_github
+    const rightTime = right.updated_at_github || right.created_at_github
+    return rightTime.localeCompare(leftTime)
+  })
+}
+
+export function reviewSummaryForOpenPullRequests(
+  pullRequests: Array<Pick<PullRequest, "state" | "is_merged"> & { mentorReview?: { status: boolean } | null }>,
+): MentorPrReviewSummary {
+  const open = pullRequests.filter((pullRequest) => classifyPullRequest(pullRequest) === "open")
+  const reviewed = open.filter((pullRequest) => isPullRequestReviewed(pullRequest.mentorReview)).length
+  const pending = open.length - reviewed
+  return {
+    openPullRequests: open.length,
+    reviewedPullRequests: reviewed,
+    pendingPullRequests: pending,
+    completionPercent: open.length === 0 ? null : Math.round((reviewed / open.length) * 100),
+  }
+}
+
+export function daysOpen(createdAt: string, now = new Date()): number {
+  const created = Date.parse(createdAt)
+  if (Number.isNaN(created)) {
+    return 0
+  }
+  return Math.max(0, Math.floor((now.getTime() - created) / 86_400_000))
+}
+
+export function formatDaysOpen(createdAt: string, now = new Date()): string {
+  const days = daysOpen(createdAt, now)
+  if (days === 0) {
+    return "Opened today"
+  }
+  return days === 1 ? "Open for 1 day" : `Open for ${days} days`
+}
+
+export function reviewActionLabel(action: "marked_reviewed" | "marked_pending"): string {
+  return action === "marked_reviewed" ? "Marked reviewed" : "Marked pending"
 }
 
 function organizationForRepository(

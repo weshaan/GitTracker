@@ -83,7 +83,7 @@ describe("MentorStudentPage", () => {
     renderPage("unassigned-student")
 
     expect(await screen.findByText("Student not available")).toBeInTheDocument()
-    expect(loadMentorStudentWorkspace).toHaveBeenCalledWith("unassigned-student")
+    expect(loadMentorStudentWorkspace).toHaveBeenCalledWith("unassigned-student", "mentor-1")
     expect(screen.getByRole("link", { name: "Back to dashboard" })).toHaveAttribute("href", "/mentor")
   })
 
@@ -126,8 +126,16 @@ describe("MentorStudentPage", () => {
         },
       ],
       pullRequests: [
-        pullRequest({ id: "pr-open", title: "Open change", state: "open", is_merged: false, number: 12 }),
-        pullRequest({ id: "pr-merged", title: "Merged change", state: "closed", is_merged: true, number: 11 }),
+        {
+          ...pullRequest({ id: "pr-open", title: "Open change", state: "open", is_merged: false, number: 12 }),
+          mentorReview: null,
+          reviewEvents: [],
+        },
+        {
+          ...pullRequest({ id: "pr-merged", title: "Merged change", state: "closed", is_merged: true, number: 11 }),
+          mentorReview: null,
+          reviewEvents: [],
+        },
       ],
       issues: [
         {
@@ -190,6 +198,8 @@ describe("MentorStudentPage", () => {
       "https://github.com/numpy/numpy/pull/11",
     )
     expect(screen.getAllByRole("link", { name: "Open change" })).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Awaiting Review" })).toBeInTheDocument()
+    expect(screen.getAllByRole("button", { name: "Mark as Reviewed" }).length).toBeGreaterThan(0)
   })
 
   it("shows empty states when an assigned student has no stored activity", async () => {

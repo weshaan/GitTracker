@@ -144,4 +144,23 @@ describe("RLS-protected data access", () => {
     expect(migration).not.toContain("pull_requests_mentor_insert")
     expect(migration).not.toContain("sync_runs_mentor_select")
   })
+
+  it("keeps mentor pull request reviews behind RLS and a secure status function", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261222210000_mentor_pr_reviews.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("CREATE TABLE public.mentor_pr_reviews")
+    expect(migration).toContain("CREATE TABLE public.mentor_pr_review_events")
+    expect(migration).toContain("mentor_pr_reviews_mentor_pr_key")
+    expect(migration).toContain("ALTER TABLE public.mentor_pr_reviews ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("ALTER TABLE public.mentor_pr_review_events ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("mentor_pr_reviews_admin_select")
+    expect(migration).toContain("mentor_pr_reviews_mentor_select")
+    expect(migration).toContain("set_mentor_pr_review_status")
+    expect(migration).toContain("GRANT SELECT ON TABLE public.mentor_pr_reviews TO authenticated")
+    expect(migration).not.toContain("GRANT INSERT ON TABLE public.mentor_pr_reviews")
+    expect(migration).not.toContain("GRANT UPDATE ON TABLE public.mentor_pr_reviews")
+    expect(migration).toContain("Mentors can only review pull requests for currently assigned students")
+  })
 })

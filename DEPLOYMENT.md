@@ -50,6 +50,7 @@ The hosted project already needs these migrations, in filename order:
 - `supabase/migrations/20261222180000_mentors.sql`
 - `supabase/migrations/20261222190000_mentor_students.sql`
 - `supabase/migrations/20261222200000_mentor_workspace_rls.sql`
+- `supabase/migrations/20261222210000_mentor_pr_reviews.sql`
 
 Apply them with the Supabase CLI. Do not paste SQL into the dashboard, and do not reset the production database.
 

@@ -491,6 +491,99 @@ END
 $$;
 RESET ROLE;
 
+-- Manual mentor pull request reviews.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  assigned_pr uuid;
+  other_pr uuid;
+  saved public.mentor_pr_reviews;
+  review_count integer;
+  event_count integer;
+BEGIN
+  SELECT id INTO assigned_pr FROM public.pull_requests WHERE title = 'Assigned one PR';
+  SELECT id INTO other_pr FROM public.pull_requests WHERE title = 'Assigned two PR';
+
+  saved := public.set_mentor_pr_review_status(assigned_pr, true);
+  IF saved.status IS NOT TRUE OR saved.reviewed_by <> '33333333-3333-3333-3333-333333333333' THEN
+    RAISE EXCEPTION 'mentor could not mark an assigned student pull request reviewed';
+  END IF;
+
+  PERFORM public.set_mentor_pr_review_status(assigned_pr, false);
+  saved := public.set_mentor_pr_review_status(assigned_pr, true);
+
+  SELECT count(*) INTO review_count FROM public.mentor_pr_reviews WHERE pull_request_id = assigned_pr;
+  IF review_count <> 1 THEN
+    RAISE EXCEPTION 'mentor review tracking created a duplicate record';
+  END IF;
+
+  SELECT count(*) INTO event_count
+  FROM public.mentor_pr_review_events
+  WHERE mentor_pr_review_id = saved.id;
+  IF event_count <> 3 THEN
+    RAISE EXCEPTION 'review history did not retain previous status changes';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.mentor_pr_reviews (mentor_id, student_id, pull_request_id, status)
+    VALUES (saved.mentor_id, saved.student_id, other_pr, true);
+    RAISE EXCEPTION 'mentor could insert a review record directly';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+DO $$
+DECLARE
+  assigned_pr uuid;
+  review_count integer;
+BEGIN
+  SELECT id INTO assigned_pr FROM public.pull_requests WHERE title = 'Assigned one PR';
+
+  SELECT count(*) INTO review_count FROM public.mentor_pr_reviews;
+  IF review_count <> 0 THEN
+    RAISE EXCEPTION 'another mentor could read review records';
+  END IF;
+
+  BEGIN
+    PERFORM public.set_mentor_pr_review_status(assigned_pr, true);
+    RAISE EXCEPTION 'another mentor could review an unassigned student pull request';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE '%another mentor could review%' THEN
+        RAISE;
+      END IF;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  review_count integer;
+  event_count integer;
+BEGIN
+  SELECT count(*) INTO review_count FROM public.mentor_pr_reviews;
+  IF review_count <> 1 THEN
+    RAISE EXCEPTION 'admin could not inspect mentor review records';
+  END IF;
+
+  SELECT count(*) INTO event_count FROM public.mentor_pr_review_events;
+  IF event_count <> 3 THEN
+    RAISE EXCEPTION 'admin could not inspect mentor review history';
+  END IF;
+END
+$$;
+RESET ROLE;
+
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
 DO $$
@@ -595,6 +688,65 @@ BEGIN
   WHERE title = 'Assigned one PR';
   IF pr_count <> 1 THEN
     RAISE EXCEPTION 'the current mentor could not read the reassigned student pull request';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  assigned_pr uuid;
+BEGIN
+  SELECT id INTO assigned_pr FROM public.pull_requests WHERE title = 'Assigned one PR';
+  BEGIN
+    PERFORM public.set_mentor_pr_review_status(
+      COALESCE(assigned_pr, '00000000-0000-0000-0000-000000000001'),
+      false
+    );
+    RAISE EXCEPTION 'previous mentor could still change a reassigned student review';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE '%previous mentor could still%' THEN
+        RAISE;
+      END IF;
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  assigned_pr uuid;
+  review_status boolean;
+BEGIN
+  SELECT id INTO assigned_pr FROM public.pull_requests WHERE title = 'Assigned one PR';
+
+  UPDATE public.pull_requests
+  SET state = 'closed', closed_at = now(), updated_at_github = now()
+  WHERE id = assigned_pr;
+
+  SELECT status INTO review_status
+  FROM public.mentor_pr_reviews
+  WHERE pull_request_id = assigned_pr;
+  IF review_status IS NOT TRUE THEN
+    RAISE EXCEPTION 'closing a pull request erased the mentor review record';
+  END IF;
+
+  UPDATE public.pull_requests
+  SET state = 'open', closed_at = NULL, updated_at_github = now()
+  WHERE id = assigned_pr;
+
+  SELECT status INTO review_status
+  FROM public.mentor_pr_reviews
+  WHERE pull_request_id = assigned_pr;
+  IF review_status IS NOT TRUE THEN
+    RAISE EXCEPTION 'reopening a pull request erased the previous mentor review status';
   END IF;
 END
 $$;

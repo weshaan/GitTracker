@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest"
 import {
   countPullRequestStates,
   filterPullRequests,
+  filterPullRequestsByReviewStatus,
+  formatDaysOpen,
   groupOrganizationActivity,
   lastGithubActivityAt,
+  reviewSummaryForOpenPullRequests,
   sortPullRequestsByRecentActivity,
+  sortPullRequestsForReview,
   studentContributionStats,
 } from "@/lib/mentor-workspace"
 import type { GsocOrganization, GsocRepository, PullRequest, Repository } from "@/types/database"
@@ -193,5 +197,66 @@ describe("mentor workspace aggregation", () => {
     expect(stats.closedIssues).toBe(1)
     expect(stats.totalCommits).toBe(1)
     expect(stats.organizationCount).toBe(1)
+  })
+
+  it("does not treat merged or closed GitHub state as a mentor review", () => {
+    const summary = reviewSummaryForOpenPullRequests([
+      { state: "open", is_merged: false, mentorReview: null },
+      { state: "closed", is_merged: true, mentorReview: { status: true } },
+      { state: "open", is_merged: false, mentorReview: { status: true } },
+    ])
+    expect(summary).toEqual({
+      openPullRequests: 2,
+      reviewedPullRequests: 1,
+      pendingPullRequests: 1,
+      completionPercent: 50,
+    })
+  })
+
+  it("sorts open pending pull requests ahead of reviewed and closed ones", () => {
+    const rows = [
+      {
+        id: "closed",
+        state: "closed" as const,
+        is_merged: false,
+        updated_at_github: "2026-12-12T00:00:00.000Z",
+        created_at_github: "2026-12-01T00:00:00.000Z",
+        mentorReview: null,
+      },
+      {
+        id: "reviewed-open",
+        state: "open" as const,
+        is_merged: false,
+        updated_at_github: "2026-12-11T00:00:00.000Z",
+        created_at_github: "2026-12-01T00:00:00.000Z",
+        mentorReview: { status: true },
+      },
+      {
+        id: "pending-open",
+        state: "open" as const,
+        is_merged: false,
+        updated_at_github: "2026-12-10T00:00:00.000Z",
+        created_at_github: "2026-12-01T00:00:00.000Z",
+        mentorReview: null,
+      },
+    ]
+    expect(sortPullRequestsForReview(rows).map((row) => row.id)).toEqual([
+      "pending-open",
+      "reviewed-open",
+      "closed",
+    ])
+    expect(filterPullRequestsByReviewStatus(rows, "awaiting").map((row) => row.id)).toEqual([
+      "closed",
+      "pending-open",
+    ])
+  })
+
+  it("describes how long a pull request has been open", () => {
+    expect(formatDaysOpen("2026-12-22T00:00:00.000Z", new Date("2026-12-22T12:00:00.000Z"))).toBe(
+      "Opened today",
+    )
+    expect(formatDaysOpen("2026-12-21T00:00:00.000Z", new Date("2026-12-22T00:00:00.000Z"))).toBe(
+      "Open for 1 day",
+    )
   })
 })

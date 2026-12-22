@@ -53,6 +53,13 @@ describe("MentorHomePage", () => {
       openPullRequestCount: 0,
       organizationCount: 0,
       recentlyUpdatedStudents: [],
+      reviewSummary: {
+        openPullRequests: 0,
+        reviewedPullRequests: 0,
+        pendingPullRequests: 0,
+        completionPercent: null,
+      },
+      pendingReviews: [],
     })
   })
 
@@ -78,6 +85,25 @@ describe("MentorHomePage", () => {
       openPullRequestCount: 2,
       organizationCount: 1,
       recentlyUpdatedStudents: [],
+      reviewSummary: {
+        openPullRequests: 2,
+        reviewedPullRequests: 1,
+        pendingPullRequests: 1,
+        completionPercent: 50,
+      },
+      pendingReviews: [
+        {
+          pullRequestId: "pr-open",
+          studentId: "student-1",
+          studentName: "Ada Lovelace",
+          repository: "numpy/numpy",
+          number: 12,
+          title: "Open change",
+          htmlUrl: "https://github.com/numpy/numpy/pull/12",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          openFor: "Open for 21 days",
+        },
+      ],
       students: [
         {
           id: "student-1",
@@ -113,14 +139,22 @@ describe("MentorHomePage", () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument()
+    expect(await screen.findByRole("link", { name: /@adalovelace/ })).toBeInTheDocument()
+    expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0)
     expect(screen.getByText("@adalovelace")).toBeInTheDocument()
     expect(screen.getByText("Alpha")).toBeInTheDocument()
     expect(screen.getByText("Open PRs: 2")).toBeInTheDocument()
     expect(screen.getByText("Merged PRs: 1")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /Ada Lovelace/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /@adalovelace/ })).toHaveAttribute(
       "href",
       "/mentor/students/student-1",
+    )
+    expect(screen.getByText("Reviewed PRs")).toBeInTheDocument()
+    expect(screen.getByText("50%")).toBeInTheDocument()
+    expect(screen.getByText("Pending PR Reviews")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Open change/ })).toHaveAttribute(
+      "href",
+      "/mentor/students/student-1#pull-requests",
     )
   })
 })

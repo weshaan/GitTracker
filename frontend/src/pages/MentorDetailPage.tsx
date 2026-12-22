@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link, useParams } from "react-router-dom"
 
+import { MetricCards } from "@/components/dashboard/MetricCards"
 import { ActiveBadge } from "@/components/dashboard/StatusBadge"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
@@ -10,6 +11,7 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { AssignStudentsDialog } from "@/components/mentors/AssignStudentsDialog"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorFormDialog } from "@/components/mentors/MentorFormDialog"
+import { MentorPullRequestList } from "@/components/mentors/MentorPullRequestList"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -23,6 +25,7 @@ import {
 } from "@/components/ui/table"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
+import { loadMentorReviewProgress } from "@/services/mentor-workspace"
 import {
   assignStudentsToMentor,
   getMentor,
@@ -58,11 +61,12 @@ export function MentorDetailPage() {
     if (!mentor) {
       throw new Error("Mentor not found.")
     }
-    const [students, unassigned] = await Promise.all([
+    const [students, unassigned, reviewProgress] = await Promise.all([
       listAssignedStudents(mentor.id),
       listUnassignedStudents(),
+      loadMentorReviewProgress(mentor.id),
     ])
-    return { mentor, students, unassigned }
+    return { mentor, students, unassigned, reviewProgress }
   }, mentorId ?? "missing-mentor")
 
   async function handleSave(values: MentorFormValues) {
@@ -170,7 +174,7 @@ export function MentorDetailPage() {
     )
   }
 
-  const { mentor, students, unassigned } = state.data
+  const { mentor, students, unassigned, reviewProgress } = state.data
 
   return (
     <div className="space-y-6">
@@ -236,6 +240,23 @@ export function MentorDetailPage() {
         </CardContent>
       </Card>
 
+      <MetricCards
+        items={[
+          { label: "Assigned students", value: String(reviewProgress.assignedStudentCount) },
+          { label: "Open pull requests", value: String(reviewProgress.reviewSummary.openPullRequests) },
+          { label: "Reviewed PRs", value: String(reviewProgress.reviewSummary.reviewedPullRequests) },
+          { label: "Pending PRs", value: String(reviewProgress.reviewSummary.pendingPullRequests) },
+          {
+            label: "Review completion",
+            value:
+              reviewProgress.reviewSummary.completionPercent === null
+                ? "—"
+                : `${reviewProgress.reviewSummary.completionPercent}%`,
+            hint: "Share of open pull requests marked reviewed",
+          },
+        ]}
+      />
+
       <section className="space-y-3">
         <h3 className="text-lg font-medium">Assigned students</h3>
         {students.length === 0 ? (
@@ -278,6 +299,39 @@ export function MentorDetailPage() {
               ))}
             </TableBody>
           </Table>
+        )}
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h3 className="text-lg font-medium">Pull request reviews</h3>
+          <p className="text-sm text-muted-foreground">
+            Review status for pull requests belonging to students currently assigned to this mentor.
+          </p>
+        </div>
+        {reviewProgress.students.length === 0 ? (
+          <EmptyState
+            title="No assigned students"
+            description="Assign students to inspect their pull request review status."
+          />
+        ) : (
+          reviewProgress.students.map((entry) => (
+            <Card key={entry.student.id}>
+              <CardHeader>
+                <CardTitle>{mentorStudentDisplayName(entry.student)}</CardTitle>
+                <CardDescription>
+                  {entry.reviewSummary.reviewedPullRequests} reviewed, {entry.reviewSummary.pendingPullRequests} pending
+                  among {entry.reviewSummary.openPullRequests} open pull requests.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <MentorPullRequestList
+                  pullRequests={entry.pullRequests}
+                  sectionId={`student-prs-${entry.student.id}`}
+                />
+              </CardContent>
+            </Card>
+          ))
         )}
       </section>
 

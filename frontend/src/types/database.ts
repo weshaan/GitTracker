@@ -146,6 +146,26 @@ export type GsocRepository = {
   created_at: string
 }
 
+export type MentorPrReview = {
+  id: string
+  mentor_id: string
+  student_id: string
+  pull_request_id: string
+  status: boolean
+  reviewed_at: string | null
+  reviewed_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type MentorPrReviewEvent = {
+  id: string
+  mentor_pr_review_id: string
+  action: "marked_reviewed" | "marked_pending"
+  performed_by: string | null
+  performed_at: string
+}
+
 export type GsocOrganization = {
   id: string
   name: string

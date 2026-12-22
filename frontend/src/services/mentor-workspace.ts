@@ -1,12 +1,15 @@
 import { firstRelation, throwIfError } from "@/lib/query"
 import {
+  formatDaysOpen,
   groupOrganizationActivity,
   lastGithubActivityAt,
   lifetimeRange,
   recentMentorActivity,
-  sortPullRequestsByRecentActivity,
+  reviewSummaryForOpenPullRequests,
+  sortPullRequestsForReview,
   studentContributionStats,
   type MentorActivityEvent,
+  type MentorPrReviewSummary,
   type OrganizationActivity,
   type StudentContributionStats,
 } from "@/lib/mentor-workspace"
@@ -17,9 +20,38 @@ import {
   listAllPullRequests,
 } from "@/services/contributions"
 import { listGsocOrganizations, listGsocRepositories } from "@/services/gsoc-organizations"
+import { listMentorPrReviewEvents, listMentorPrReviews } from "@/services/mentor-pr-reviews"
 import { listAssignedStudents, mentorStudentDisplayName } from "@/services/mentors"
 import type { AssignedStudent } from "@/types/mentors"
-import type { Cohort, Commit, GsocOrganization, GsocRepository, Issue, PullRequest, Repository, Student } from "@/types/database"
+import type {
+  Cohort,
+  Commit,
+  GsocOrganization,
+  GsocRepository,
+  Issue,
+  MentorPrReview,
+  MentorPrReviewEvent,
+  PullRequest,
+  Repository,
+  Student,
+} from "@/types/database"
+
+export type MentorReviewedPullRequest = PullRequest & {
+  mentorReview: MentorPrReview | null
+  reviewEvents: MentorPrReviewEvent[]
+}
+
+export type PendingPrReviewItem = {
+  pullRequestId: string
+  studentId: string
+  studentName: string
+  repository: string
+  number: number
+  title: string
+  htmlUrl: string
+  createdAt: string
+  openFor: string
+}
 
 export type MentorStudentCard = AssignedStudent & {
   stats: StudentContributionStats
@@ -31,6 +63,8 @@ export type MentorDashboardData = {
   openPullRequestCount: number
   organizationCount: number
   recentlyUpdatedStudents: MentorStudentCard[]
+  reviewSummary: MentorPrReviewSummary
+  pendingReviews: PendingPrReviewItem[]
 }
 
 export type MentorStudentDetail = Pick<
@@ -53,7 +87,7 @@ export type MentorStudentWorkspace = {
   student: MentorStudentDetail
   stats: StudentContributionStats
   organizations: OrganizationActivity[]
-  pullRequests: PullRequest[]
+  pullRequests: MentorReviewedPullRequest[]
   issues: Issue[]
   commits: Commit[]
   recentActivity: MentorActivityEvent[]
@@ -108,6 +142,40 @@ function repositoryIdsFromRecords(
   return [...new Set([...pullRequests, ...issues, ...commits].map((row) => row.repository_id))]
 }
 
+function attachReviews(
+  pullRequests: PullRequest[],
+  reviews: MentorPrReview[],
+  events: MentorPrReviewEvent[],
+): MentorReviewedPullRequest[] {
+  const reviewsByPr = new Map(reviews.map((review) => [review.pull_request_id, review]))
+  const eventsByReview = new Map<string, MentorPrReviewEvent[]>()
+  for (const event of events) {
+    const current = eventsByReview.get(event.mentor_pr_review_id) ?? []
+    current.push(event)
+    eventsByReview.set(event.mentor_pr_review_id, current)
+  }
+  return pullRequests.map((pullRequest) => {
+    const review = reviewsByPr.get(pullRequest.id) ?? null
+    return {
+      ...pullRequest,
+      mentorReview: review,
+      reviewEvents: review ? (eventsByReview.get(review.id) ?? []) : [],
+    }
+  })
+}
+
+async function loadReviewsForPullRequests(
+  pullRequests: PullRequest[],
+  mentorId?: string,
+): Promise<{ reviews: MentorPrReview[]; events: MentorPrReviewEvent[] }> {
+  const reviews = await listMentorPrReviews({
+    mentorId,
+    pullRequestIds: pullRequests.map((pullRequest) => pullRequest.id),
+  })
+  const events = await listMentorPrReviewEvents(reviews.map((review) => review.id))
+  return { reviews, events }
+}
+
 export async function getAssignedStudent(studentId: string): Promise<MentorStudentDetail | null> {
   const client = requireSupabase()
   const { data, error } = await client
@@ -154,6 +222,13 @@ export async function loadMentorDashboard(mentorId: string): Promise<MentorDashb
       openPullRequestCount: 0,
       organizationCount: 0,
       recentlyUpdatedStudents: [],
+      reviewSummary: {
+        openPullRequests: 0,
+        reviewedPullRequests: 0,
+        pendingPullRequests: 0,
+        completionPercent: null,
+      },
+      pendingReviews: [],
     }
   }
 
@@ -166,7 +241,10 @@ export async function loadMentorDashboard(mentorId: string): Promise<MentorDashb
     loadGsocMapping(),
   ])
   const repositories = await listRepositoriesByIds(repositoryIdsFromRecords(pullRequests, issues, commits))
+  const { reviews } = await loadReviewsForPullRequests(pullRequests, mentorId)
+  const reviewedPullRequests = attachReviews(pullRequests, reviews, [])
   const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]))
+  const studentsById = new Map(students.map((student) => [student.id, student]))
 
   const cards = students.map((student) => {
     const studentPullRequests = pullRequests.filter((row) => row.student_id === student.id)
@@ -205,10 +283,35 @@ export async function loadMentorDashboard(mentorId: string): Promise<MentorDashb
       registeredRepositories: mapping.registeredRepositories,
     }).length,
     recentlyUpdatedStudents,
+    reviewSummary: reviewSummaryForOpenPullRequests(reviewedPullRequests),
+    pendingReviews: sortPullRequestsForReview(reviewedPullRequests)
+      .filter((pullRequest) => pullRequest.state === "open" && !pullRequest.is_merged && !pullRequest.mentorReview?.status)
+      .flatMap((pullRequest) => {
+        const student = pullRequest.student_id ? studentsById.get(pullRequest.student_id) : undefined
+        if (!student) {
+          return []
+        }
+        return [
+          {
+            pullRequestId: pullRequest.id,
+            studentId: student.id,
+            studentName: mentorStudentDisplayName(student),
+            repository: pullRequest.repositories?.full_name ?? "Unknown repository",
+            number: pullRequest.number,
+            title: pullRequest.title,
+            htmlUrl: pullRequest.html_url,
+            createdAt: pullRequest.created_at_github,
+            openFor: formatDaysOpen(pullRequest.created_at_github),
+          },
+        ]
+      }),
   }
 }
 
-export async function loadMentorStudentWorkspace(studentId: string): Promise<MentorStudentWorkspace | null> {
+export async function loadMentorStudentWorkspace(
+  studentId: string,
+  mentorId: string,
+): Promise<MentorStudentWorkspace | null> {
   const student = await getAssignedStudent(studentId)
   if (!student) {
     return null
@@ -221,6 +324,8 @@ export async function loadMentorStudentWorkspace(studentId: string): Promise<Men
     listAllCommits({ studentIds: [student.id], range }),
     loadGsocMapping(),
   ])
+  const { reviews, events } = await loadReviewsForPullRequests(pullRequests, mentorId)
+  const reviewedPullRequests = sortPullRequestsForReview(attachReviews(pullRequests, reviews, events))
   const repositories = await listRepositoriesByIds(repositoryIdsFromRecords(pullRequests, issues, commits))
   const stats = studentContributionStats({
     pullRequests,
@@ -243,10 +348,58 @@ export async function loadMentorStudentWorkspace(studentId: string): Promise<Men
       organizations: mapping.organizations,
       registeredRepositories: mapping.registeredRepositories,
     }),
-    pullRequests: sortPullRequestsByRecentActivity(pullRequests),
+    pullRequests: reviewedPullRequests,
     issues: [...issues].sort((left, right) => right.created_at_github.localeCompare(left.created_at_github)),
     commits: [...commits].sort((left, right) => right.authored_at.localeCompare(left.authored_at)),
     recentActivity: recentMentorActivity({ pullRequests, issues, commits }),
+  }
+}
+
+export type MentorStudentReviewProgress = {
+  student: AssignedStudent
+  pullRequests: MentorReviewedPullRequest[]
+  reviewSummary: MentorPrReviewSummary
+}
+
+export type MentorReviewProgress = {
+  assignedStudentCount: number
+  reviewSummary: MentorPrReviewSummary
+  students: MentorStudentReviewProgress[]
+}
+
+export async function loadMentorReviewProgress(mentorId: string): Promise<MentorReviewProgress> {
+  const students = await listAssignedStudents(mentorId)
+  if (students.length === 0) {
+    return {
+      assignedStudentCount: 0,
+      reviewSummary: {
+        openPullRequests: 0,
+        reviewedPullRequests: 0,
+        pendingPullRequests: 0,
+        completionPercent: null,
+      },
+      students: [],
+    }
+  }
+
+  const pullRequests = await listAllPullRequests({
+    studentIds: students.map((student) => student.id),
+    range: lifetimeRange(),
+  })
+  const { reviews, events } = await loadReviewsForPullRequests(pullRequests, mentorId)
+  const reviewedPullRequests = sortPullRequestsForReview(attachReviews(pullRequests, reviews, events))
+
+  return {
+    assignedStudentCount: students.length,
+    reviewSummary: reviewSummaryForOpenPullRequests(reviewedPullRequests),
+    students: students.map((student) => {
+      const studentPullRequests = reviewedPullRequests.filter((row) => row.student_id === student.id)
+      return {
+        student,
+        pullRequests: studentPullRequests,
+        reviewSummary: reviewSummaryForOpenPullRequests(studentPullRequests),
+      }
+    }),
   }
 }
 

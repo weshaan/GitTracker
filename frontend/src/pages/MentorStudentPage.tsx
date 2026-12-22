@@ -1,4 +1,5 @@
-import { Link, useParams } from "react-router-dom"
+import { useEffect } from "react"
+import { Link, useLocation, useParams } from "react-router-dom"
 
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
@@ -23,14 +24,22 @@ const SECTIONS = [
 
 export function MentorStudentPage() {
   const { studentId } = useParams()
+  const location = useLocation()
   const { mentor } = useAuth()
   const mentorName = mentor?.full_name?.trim() || "Mentor"
   const state = useAsync(async () => {
-    if (!studentId) {
+    if (!studentId || !mentor?.id) {
       return null
     }
-    return loadMentorStudentWorkspace(studentId)
-  }, studentId ?? "mentor-student")
+    return loadMentorStudentWorkspace(studentId, mentor.id)
+  }, `${studentId ?? "mentor-student"}:${mentor?.id ?? "none"}`)
+
+  useEffect(() => {
+    if (state.status !== "success" || !location.hash) {
+      return
+    }
+    document.querySelector(location.hash)?.scrollIntoView({ block: "start" })
+  }, [location.hash, state.status])
 
   if (state.status === "loading") {
     return <LoadingBlock rows={8} />
@@ -87,7 +96,7 @@ export function MentorStudentPage() {
         stats={state.data.stats}
       />
       <MentorOrganizationActivity organizations={state.data.organizations} />
-      <MentorPullRequestList pullRequests={state.data.pullRequests} />
+      <MentorPullRequestList pullRequests={state.data.pullRequests} canReview />
       <MentorContributions
         stats={state.data.stats}
         issues={state.data.issues}

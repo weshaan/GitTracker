@@ -30,6 +30,13 @@ export function MentorHomePage() {
         openPullRequestCount: 0,
         organizationCount: 0,
         recentlyUpdatedStudents: [],
+        reviewSummary: {
+          openPullRequests: 0,
+          reviewedPullRequests: 0,
+          pendingPullRequests: 0,
+          completionPercent: null,
+        },
+        pendingReviews: [],
       }
     }
     return loadMentorDashboard(mentor.id)
@@ -52,15 +59,53 @@ export function MentorHomePage() {
           <MetricCards
             items={[
               { label: "Assigned students", value: String(state.data.assignedStudentCount) },
-              { label: "Open pull requests", value: String(state.data.openPullRequestCount) },
-              { label: "Organizations", value: String(state.data.organizationCount) },
+              { label: "Open pull requests", value: String(state.data.reviewSummary.openPullRequests) },
+              { label: "Reviewed PRs", value: String(state.data.reviewSummary.reviewedPullRequests) },
+              { label: "Awaiting review", value: String(state.data.reviewSummary.pendingPullRequests) },
               {
-                label: "Recently updated",
-                value: String(state.data.recentlyUpdatedStudents.length),
-                hint: "Students with stored GitHub activity",
+                label: "Review completion",
+                value:
+                  state.data.reviewSummary.completionPercent === null
+                    ? "—"
+                    : `${state.data.reviewSummary.completionPercent}%`,
+                hint: "Share of open pull requests marked reviewed",
               },
+              { label: "Organizations", value: String(state.data.organizationCount) },
             ]}
           />
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Pending PR Reviews</CardTitle>
+              <CardDescription>
+                Open pull requests from assigned students that you have not marked reviewed.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {state.data.pendingReviews.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No open pull requests are awaiting review.</p>
+              ) : (
+                state.data.pendingReviews.map((item) => (
+                  <Link
+                    key={item.pullRequestId}
+                    to={`/mentor/students/${item.studentId}#pull-requests`}
+                    className="block rounded-lg border p-3 transition-colors hover:bg-muted/40"
+                  >
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="font-medium">{item.studentName}</p>
+                        <p className="truncate text-sm">
+                          #{item.number} {item.title}
+                        </p>
+                        <p className="text-sm text-muted-foreground">{item.repository}</p>
+                      </div>
+                      <p className="text-sm text-muted-foreground">{item.openFor}</p>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
 
           {state.data.recentlyUpdatedStudents.length > 0 ? (
             <Card>

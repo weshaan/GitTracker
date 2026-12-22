@@ -101,6 +101,7 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    - `supabase/migrations/20261222180000_mentors.sql`
    - `supabase/migrations/20261222190000_mentor_students.sql`
    - `supabase/migrations/20261222200000_mentor_workspace_rls.sql`
+   - `supabase/migrations/20261222210000_mentor_pr_reviews.sql`
 
 5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
@@ -167,10 +168,12 @@ From `frontend/`:
 - Administrators assign students to mentors from `/mentors`, a mentor detail page, or student management. A student can have only one active primary mentor. Removing or changing an assignment keeps the previous row as history.
 - Mentors can read only their own profile and the students currently assigned to them.
 - Mentors can open `/mentor` and `/mentor/students/:studentId` for assigned students. Contribution records stay limited to those students through RLS.
+- Mentors mark stored pull requests reviewed or pending from the student workspace. Review status is independent of GitHub open, closed, or merged state, and every change is kept in review history.
+- Administrators can inspect mentor review progress from a mentor detail page.
 
 ## Database
 
-Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`. Student allocation adds `mentor_students`.
+Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`. Student allocation adds `mentor_students`. Manual mentor review tracking adds `mentor_pr_reviews` and `mentor_pr_review_events`.
 
 `students.github_user_id` is the long-term GitHub identity because usernames can change.
 
