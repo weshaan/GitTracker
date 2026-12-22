@@ -103,5 +103,45 @@ describe("RLS-protected data access", () => {
     expect(functionSource).toContain("Only administrators can provision mentor accounts.")
     expect(frontendMentors).toContain('functions.invoke("provision-mentor"')
     expect(frontendMentors).not.toContain("SERVICE_ROLE")
+    expect(functionSource).toContain("inviteUserByEmail")
+    expect(functionSource).not.toContain("createUser")
+    expect(functionSource).not.toContain("payload.password")
+    expect(frontendMentors).not.toContain("password:")
+  })
+
+  it("keeps mentor assignments behind administrator policies and mentor self-reads", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261222190000_mentor_students.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("CREATE TABLE public.mentor_students")
+    expect(migration).toContain("mentor_students_one_active_mentor_per_student")
+    expect(migration).toContain("unassigned_at")
+    expect(migration).toContain("ALTER TABLE public.mentor_students ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("mentor_students_admin_insert")
+    expect(migration).toContain("mentor_students_mentor_select")
+    expect(migration).toContain("students_mentor_select")
+    expect(migration).toContain("assign_student_to_mentor")
+    expect(migration).toContain("unassign_student_from_mentor")
+    expect(migration).toContain("FROM public.admins")
+    expect(migration).toContain("REVOKE ALL ON TABLE public.mentor_students FROM anon, authenticated, PUBLIC")
+    expect(migration).not.toContain("mentor_students_mentor_insert")
+  })
+
+  it("lets mentors read contribution records only for assigned students", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261222200000_mentor_workspace_rls.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION public.is_assigned_student")
+    expect(migration).toContain("pull_requests_mentor_select")
+    expect(migration).toContain("issues_mentor_select")
+    expect(migration).toContain("commits_mentor_select")
+    expect(migration).toContain("repositories_mentor_select")
+    expect(migration).toContain("gsoc_organizations_mentor_select")
+    expect(migration).toContain("gsoc_repositories_mentor_select")
+    expect(migration).toContain("public.current_mentor_id()")
+    expect(migration).not.toContain("pull_requests_mentor_insert")
+    expect(migration).not.toContain("sync_runs_mentor_select")
   })
 })

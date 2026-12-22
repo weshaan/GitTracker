@@ -1,0 +1,236 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { MentorStudentPage } from "@/pages/MentorStudentPage"
+import { loadMentorStudentWorkspace } from "@/services/mentor-workspace"
+import type { AuthContextValue } from "@/types/auth"
+import type { PullRequest } from "@/types/database"
+
+const useAuthMock = vi.fn<() => AuthContextValue>()
+
+vi.mock("@/hooks/auth-context", () => ({
+  useAuth: () => useAuthMock(),
+}))
+
+vi.mock("@/services/mentor-workspace", async () => {
+  const actual = await vi.importActual<typeof import("@/services/mentor-workspace")>(
+    "@/services/mentor-workspace",
+  )
+  return {
+    ...actual,
+    loadMentorStudentWorkspace: vi.fn(),
+  }
+})
+
+function mentorAuth(): AuthContextValue {
+  return {
+    status: "authenticated",
+    session: null,
+    user: null,
+    role: "mentor",
+    isAdmin: false,
+    isMentor: true,
+    mentor: {
+      id: "mentor-1",
+      user_id: "user-1",
+      full_name: "Priya Shah",
+      github_username: "priyashah",
+      email: "priya@example.com",
+      is_active: true,
+    },
+    error: null,
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+  }
+}
+
+function pullRequest(overrides: Partial<PullRequest> & Pick<PullRequest, "id" | "title" | "state" | "is_merged">): PullRequest {
+  return {
+    github_pr_id: 1,
+    student_id: "student-1",
+    repository_id: "repo-1",
+    number: 12,
+    is_draft: false,
+    created_at_github: "2026-12-01T00:00:00.000Z",
+    updated_at_github: "2026-12-10T00:00:00.000Z",
+    closed_at: overrides.is_merged || overrides.state === "closed" ? "2026-12-10T00:00:00.000Z" : null,
+    merged_at: overrides.is_merged ? "2026-12-10T00:00:00.000Z" : null,
+    html_url: `https://github.com/numpy/numpy/pull/${overrides.number ?? 12}`,
+    repositories: { full_name: "numpy/numpy", html_url: "https://github.com/numpy/numpy" },
+    ...overrides,
+  }
+}
+
+function renderPage(studentId = "student-1") {
+  return render(
+    <MemoryRouter initialEntries={[`/mentor/students/${studentId}`]}>
+      <Routes>
+        <Route path="/mentor/students/:studentId" element={<MentorStudentPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe("MentorStudentPage", () => {
+  beforeEach(() => {
+    useAuthMock.mockReturnValue(mentorAuth())
+    vi.mocked(loadMentorStudentWorkspace).mockResolvedValue(null)
+  })
+
+  it("blocks students who are not assigned to the signed-in mentor", async () => {
+    renderPage("unassigned-student")
+
+    expect(await screen.findByText("Student not available")).toBeInTheDocument()
+    expect(loadMentorStudentWorkspace).toHaveBeenCalledWith("unassigned-student")
+    expect(screen.getByRole("link", { name: "Back to dashboard" })).toHaveAttribute("href", "/mentor")
+  })
+
+  it("shows assigned student details, GitHub links, and pull request filters", async () => {
+    vi.mocked(loadMentorStudentWorkspace).mockResolvedValue({
+      student: {
+        id: "student-1",
+        full_name: "Ada Lovelace",
+        github_username: "adalovelace",
+        github_name: null,
+        profile_url: "https://github.com/adalovelace",
+        avatar_url: null,
+        is_active: true,
+        cohort_id: "cohort-1",
+        enrolled_at: "2026-01-15T00:00:00.000Z",
+        cohorts: { id: "cohort-1", name: "Alpha" },
+        assigned_at: "2026-12-22T00:00:00.000Z",
+      },
+      stats: {
+        totalPullRequests: 2,
+        openPullRequests: 1,
+        mergedPullRequests: 1,
+        closedPullRequests: 0,
+        totalIssues: 1,
+        openIssues: 0,
+        closedIssues: 1,
+        totalCommits: 1,
+        organizationCount: 1,
+        lastActivityAt: "2026-12-10T00:00:00.000Z",
+      },
+      organizations: [
+        {
+          key: "gsoc:org-1",
+          name: "NumFOCUS",
+          kind: "gsoc",
+          repositoryCount: 1,
+          pullRequestCount: 2,
+          mergedPullRequestCount: 1,
+          openPullRequestCount: 1,
+        },
+      ],
+      pullRequests: [
+        pullRequest({ id: "pr-open", title: "Open change", state: "open", is_merged: false, number: 12 }),
+        pullRequest({ id: "pr-merged", title: "Merged change", state: "closed", is_merged: true, number: 11 }),
+      ],
+      issues: [
+        {
+          id: "issue-1",
+          github_issue_id: 1,
+          student_id: "student-1",
+          repository_id: "repo-1",
+          number: 4,
+          title: "Closed issue",
+          state: "closed",
+          created_at_github: "2026-12-02T00:00:00.000Z",
+          closed_at: "2026-12-03T00:00:00.000Z",
+          html_url: "https://github.com/numpy/numpy/issues/4",
+          repositories: { full_name: "numpy/numpy", html_url: "https://github.com/numpy/numpy" },
+        },
+      ],
+      commits: [
+        {
+          id: "commit-1",
+          github_sha: "abcdef123456",
+          student_id: "student-1",
+          repository_id: "repo-1",
+          message: "Fix docs",
+          authored_at: "2026-12-04T00:00:00.000Z",
+          html_url: "https://github.com/numpy/numpy/commit/abcdef123456",
+          repositories: { full_name: "numpy/numpy", html_url: "https://github.com/numpy/numpy" },
+        },
+      ],
+      recentActivity: [
+        {
+          id: "pr-pr-open",
+          type: "pull_request",
+          title: "Open change",
+          repository: "numpy/numpy",
+          occurredAt: "2026-12-10T00:00:00.000Z",
+          htmlUrl: "https://github.com/numpy/numpy/pull/12",
+        },
+      ],
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument()
+    expect(screen.getByText("Priya Shah")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "@adalovelace" })).toHaveAttribute(
+      "href",
+      "https://github.com/adalovelace",
+    )
+    expect(screen.getByText("NumFOCUS")).toBeInTheDocument()
+    expect(screen.getByText("GSoC organisation")).toBeInTheDocument()
+    expect(screen.getAllByRole("link", { name: "Open change" })[0]).toHaveAttribute(
+      "href",
+      "https://github.com/numpy/numpy/pull/12",
+    )
+
+    expect(screen.getAllByRole("link", { name: "Open change" }).length).toBeGreaterThan(1)
+    await userEvent.click(screen.getByRole("button", { name: "Merged" }))
+    expect(screen.getByRole("link", { name: "Merged change" })).toHaveAttribute(
+      "href",
+      "https://github.com/numpy/numpy/pull/11",
+    )
+    expect(screen.getAllByRole("link", { name: "Open change" })).toHaveLength(1)
+  })
+
+  it("shows empty states when an assigned student has no stored activity", async () => {
+    vi.mocked(loadMentorStudentWorkspace).mockResolvedValue({
+      student: {
+        id: "student-1",
+        full_name: "Ada Lovelace",
+        github_username: "adalovelace",
+        github_name: null,
+        profile_url: "https://github.com/adalovelace",
+        avatar_url: null,
+        is_active: true,
+        cohort_id: "cohort-1",
+        enrolled_at: "2026-01-15T00:00:00.000Z",
+        cohorts: { id: "cohort-1", name: "Alpha" },
+        assigned_at: "2026-12-22T00:00:00.000Z",
+      },
+      stats: {
+        totalPullRequests: 0,
+        openPullRequests: 0,
+        mergedPullRequests: 0,
+        closedPullRequests: 0,
+        totalIssues: 0,
+        openIssues: 0,
+        closedIssues: 0,
+        totalCommits: 0,
+        organizationCount: 0,
+        lastActivityAt: null,
+      },
+      organizations: [],
+      pullRequests: [],
+      issues: [],
+      commits: [],
+      recentActivity: [],
+    })
+
+    renderPage()
+
+    expect(await screen.findByText("No organizations yet")).toBeInTheDocument()
+    expect(screen.getByText("This student has no stored pull requests.")).toBeInTheDocument()
+    expect(screen.getByText("This student has no stored issues.")).toBeInTheDocument()
+    expect(screen.getByText("This student has no stored commits.")).toBeInTheDocument()
+  })
+})

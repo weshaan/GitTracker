@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   RefreshCw,
+  UserRound,
   Users,
 } from "lucide-react"
 
@@ -28,6 +29,7 @@ import { useAuth } from "@/hooks/auth-context"
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/students", label: "Students", icon: Users },
+  { to: "/mentors", label: "Mentors", icon: UserRound },
   { to: "/cohorts", label: "Cohorts", icon: FolderKanban },
   { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/gsoc-organizations", label: "GSoC organisations", icon: Building2 },

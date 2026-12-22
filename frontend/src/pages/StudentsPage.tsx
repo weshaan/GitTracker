@@ -8,8 +8,11 @@ import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
+import { AssignMentorDialog } from "@/components/mentors/AssignMentorDialog"
+import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { CsvImportDialog } from "@/components/students/CsvImportDialog"
 import { StudentFormDialog, type StudentFormValues } from "@/components/students/StudentFormDialog"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -38,6 +41,12 @@ import {
 import { listCohorts } from "@/services/cohorts"
 import { listContributionRecords } from "@/services/contributions"
 import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
+import {
+  assignStudentsToMentor,
+  listActiveAssignments,
+  listMentors,
+  unassignStudent,
+} from "@/services/mentors"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
 import { enrollStudent, importStudents, listStudents, updateStudent } from "@/services/students"
 import type { StudentWithRelations } from "@/types/database"
@@ -66,10 +75,25 @@ export function StudentsPage() {
     succeeded: string[]
     failed: Array<{ username: string; error: string }>
   } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [assignStudent, setAssignStudent] = useState<StudentWithRelations | null>(null)
+  const [assignError, setAssignError] = useState<string | null>(null)
+  const [assigning, setAssigning] = useState(false)
+  const [removeStudent, setRemoveStudent] = useState<StudentWithRelations | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const state = useAsync(async () => {
-    const [cohorts, students] = await Promise.all([listCohorts(), listStudents()])
+    const [cohorts, students, mentors, assignments] = await Promise.all([
+      listCohorts(),
+      listStudents(),
+      listMentors(),
+      listActiveAssignments(),
+    ])
     const studentIds = students.map((student) => student.id)
+    const mentorByStudentId = new Map(
+      assignments.map((assignment) => [assignment.student_id, assignment.mentors]),
+    )
     if (gsocMode) {
       const classification = await loadGsocClassification()
       const records = await listContributionRecords({
@@ -80,6 +104,8 @@ export function StudentsPage() {
       return {
         cohorts,
         students,
+        mentors,
+        mentorByStudentId,
         snapshots: [],
         lifetimeSnapshots: [],
         records,
@@ -94,6 +120,8 @@ export function StudentsPage() {
     return {
       cohorts,
       students,
+      mentors,
+      mentorByStudentId,
       snapshots,
       lifetimeSnapshots,
       records: null,
@@ -193,6 +221,42 @@ export function StudentsPage() {
     }
   }
 
+  async function handleAssignMentor(mentorId: string) {
+    if (!assignStudent) {
+      return
+    }
+    setAssigning(true)
+    setAssignError(null)
+    try {
+      await assignStudentsToMentor(mentorId, [assignStudent.id])
+      setNotice(`${studentDisplayName(assignStudent)} was assigned to a mentor.`)
+      setAssignStudent(null)
+      state.reload()
+    } catch (caught) {
+      setAssignError(caught instanceof Error ? caught.message : "Unable to assign the mentor.")
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  async function handleRemoveMentor() {
+    if (!removeStudent) {
+      return
+    }
+    setRemoving(true)
+    setActionError(null)
+    try {
+      await unassignStudent(removeStudent.id)
+      setNotice(`${studentDisplayName(removeStudent)} no longer has a mentor.`)
+      setRemoveStudent(null)
+      state.reload()
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Unable to remove the mentor assignment.")
+    } finally {
+      setRemoving(false)
+    }
+  }
+
   if (state.status === "loading") {
     return (
       <div className="space-y-6">
@@ -212,6 +276,7 @@ export function StudentsPage() {
   }
 
   const paged = paginate(rows, page, PAGE_SIZE)
+  const mentorByStudentId = state.data.mentorByStudentId
 
   return (
     <div className="space-y-6">
@@ -246,6 +311,19 @@ export function StudentsPage() {
           </>
         }
       />
+
+      {notice ? (
+        <Alert>
+          <AlertTitle>Saved</AlertTitle>
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      ) : null}
+      {actionError ? (
+        <Alert variant="destructive">
+          <AlertTitle>Unable to update mentor assignment</AlertTitle>
+          <AlertDescription>{actionError}</AlertDescription>
+        </Alert>
+      ) : null}
 
       {state.data.gsocMode && state.data.classification ? (
         <GsocScopeNotice
@@ -347,6 +425,7 @@ export function StudentsPage() {
                 <TableHead>Student</TableHead>
                 <TableHead>GitHub username</TableHead>
                 <TableHead>Cohort</TableHead>
+                <TableHead>Mentor</TableHead>
                 <TableHead>Enrolled</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>PRs</TableHead>
@@ -380,6 +459,9 @@ export function StudentsPage() {
                   </TableCell>
                   <TableCell>{row.student.github_username}</TableCell>
                   <TableCell>{row.student.cohorts?.name ?? "—"}</TableCell>
+                  <TableCell>
+                    {mentorByStudentId.get(row.student.id)?.full_name ?? "Unassigned"}
+                  </TableCell>
                   <TableCell>{formatUtcDate(row.student.enrolled_at)}</TableCell>
                   <TableCell>
                     <ActiveBadge active={row.student.is_active} />
@@ -390,18 +472,42 @@ export function StudentsPage() {
                     <StatusBadge status={row.status} />
                   </TableCell>
                   <TableCell>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setFormMode("edit")
-                        setEditing(row.student)
-                        setFormError(null)
-                        setFormOpen(true)
-                      }}
-                    >
-                      Edit
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setAssignError(null)
+                          setAssignStudent(row.student)
+                        }}
+                      >
+                        {mentorByStudentId.get(row.student.id) ? "Change mentor" : "Assign mentor"}
+                      </Button>
+                      {mentorByStudentId.get(row.student.id) ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setActionError(null)
+                            setRemoveStudent(row.student)
+                          }}
+                        >
+                          Remove mentor
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setFormMode("edit")
+                          setEditing(row.student)
+                          setFormError(null)
+                          setFormOpen(true)
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -429,6 +535,39 @@ export function StudentsPage() {
         result={importResult}
         onOpenChange={setImportOpen}
         onImport={handleImport}
+      />
+      <AssignMentorDialog
+        open={Boolean(assignStudent)}
+        studentName={assignStudent ? studentDisplayName(assignStudent) : "this student"}
+        mentors={state.data.mentors}
+        currentMentorId={
+          assignStudent ? (state.data.mentorByStudentId.get(assignStudent.id)?.id ?? null) : null
+        }
+        submitting={assigning}
+        error={assignError}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAssignStudent(null)
+          }
+        }}
+        onSubmit={handleAssignMentor}
+      />
+      <ConfirmDialog
+        open={Boolean(removeStudent)}
+        title="Remove mentor assignment"
+        description={
+          removeStudent
+            ? `${studentDisplayName(removeStudent)} will become unassigned. The previous assignment stays in history.`
+            : "This assignment will be removed."
+        }
+        confirmLabel="Remove assignment"
+        submitting={removing}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRemoveStudent(null)
+          }
+        }}
+        onConfirm={handleRemoveMentor}
       />
     </div>
   )

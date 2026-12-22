@@ -8,9 +8,9 @@ const corsHeaders = {
 
 type ProvisionBody = {
   email?: unknown
-  password?: unknown
   full_name?: unknown
   github_username?: unknown
+  redirect_to?: unknown
 }
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
@@ -26,6 +26,28 @@ function readTrimmedString(value: unknown): string {
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
+
+function allowedRedirect(redirectTo: string, origin: string | null): string | null {
+  if (!redirectTo) {
+    return origin ? `${origin.replace(/\/$/, "")}/setup-password` : null
+  }
+
+  try {
+    const url = new URL(redirectTo)
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return null
+    }
+    if (origin) {
+      const originUrl = new URL(origin)
+      if (url.origin !== originUrl.origin) {
+        return null
+      }
+    }
+    return `${url.origin}/setup-password`
+  } catch {
+    return null
+  }
 }
 
 Deno.serve(async (req) => {
@@ -86,17 +108,16 @@ Deno.serve(async (req) => {
   }
 
   const email = readTrimmedString(payload.email).toLowerCase()
-  const password = typeof payload.password === "string" ? payload.password : ""
   const fullName = readTrimmedString(payload.full_name)
   const githubUsernameRaw = readTrimmedString(payload.github_username)
   const githubUsername = githubUsernameRaw.length > 0 ? githubUsernameRaw : null
+  const redirectTo = allowedRedirect(
+    readTrimmedString(payload.redirect_to),
+    req.headers.get("Origin"),
+  )
 
   if (!isValidEmail(email)) {
     return jsonResponse(400, { error: "Enter a valid email address." })
-  }
-
-  if (password.length < 8) {
-    return jsonResponse(400, { error: "Password must be at least 8 characters." })
   }
 
   if (fullName.length < 1 || fullName.length > 200) {
@@ -135,24 +156,29 @@ Deno.serve(async (req) => {
     return jsonResponse(409, { error: "A mentor with that email already exists." })
   }
 
-  const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+  const { data: invited, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(
     email,
-    password,
-    email_confirm: true,
-  })
+    {
+      redirectTo: redirectTo ?? undefined,
+      data: { full_name: fullName },
+    },
+  )
 
-  if (createError || !created.user) {
-    const message = createError?.message?.toLowerCase() ?? ""
+  if (inviteError || !invited.user) {
+    const message = inviteError?.message?.toLowerCase() ?? ""
     if (message.includes("already") || message.includes("registered")) {
       return jsonResponse(409, { error: "An account with that email already exists." })
     }
-    return jsonResponse(500, { error: "Unable to create the mentor login." })
+    return jsonResponse(500, {
+      error:
+        "Unable to send the mentor invitation. Confirm that Auth email delivery is configured.",
+    })
   }
 
   const { data: mentor, error: insertError } = await adminClient
     .from("mentors")
     .insert({
-      user_id: created.user.id,
+      user_id: invited.user.id,
       full_name: fullName,
       github_username: githubUsername,
       email,
@@ -162,9 +188,12 @@ Deno.serve(async (req) => {
     .single()
 
   if (insertError || !mentor) {
-    await adminClient.auth.admin.deleteUser(created.user.id)
+    await adminClient.auth.admin.deleteUser(invited.user.id)
     return jsonResponse(500, { error: "Unable to save the mentor record." })
   }
 
-  return jsonResponse(201, { mentor })
+  return jsonResponse(201, {
+    mentor,
+    invitation_sent: true,
+  })
 })

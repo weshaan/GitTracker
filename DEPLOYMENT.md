@@ -48,6 +48,8 @@ The hosted project already needs these migrations, in filename order:
 - `supabase/migrations/20261221010000_gsoc_verified_owners.sql`
 - `supabase/migrations/20261221100000_student_full_name.sql`
 - `supabase/migrations/20261222180000_mentors.sql`
+- `supabase/migrations/20261222190000_mentor_students.sql`
+- `supabase/migrations/20261222200000_mentor_workspace_rls.sql`
 
 Apply them with the Supabase CLI. Do not paste SQL into the dashboard, and do not reset the production database.
 
@@ -59,13 +61,16 @@ npx supabase db push --remote=lyiuhlskkfeovzmgcltm
 
 If `db push` reports that the remote database is up to date, no migration work remains.
 
-Deploy the mentor provisioning function after the mentors migration is applied:
+Deploy the mentor provisioning function after the mentors migrations are applied:
 
 ```bash
 npx supabase functions deploy provision-mentor --project-ref lyiuhlskkfeovzmgcltm
 ```
 
-The function uses the hosted `SUPABASE_SERVICE_ROLE_KEY` on the server. Do not add that key to Vercel or any `VITE_` variable.
+The function uses the hosted `SUPABASE_SERVICE_ROLE_KEY` on the server. Do not add that key to Vercel or any `VITE_` variable. Adding a mentor sends an Auth invitation email. Configure Auth email delivery, and add these redirect URLs under **Authentication → URL Configuration**:
+
+- `http://localhost:5173/setup-password`
+- `https://your-project.vercel.app/setup-password`
 
 ## 3. Connect the GitHub repository to Vercel
 
@@ -104,8 +109,10 @@ In the Supabase dashboard, open **Authentication → URL Configuration**.
 2. Add redirect URLs:
    - `https://your-project.vercel.app`
    - `https://your-project.vercel.app/**`
+   - `https://your-project.vercel.app/setup-password`
    - `http://localhost:5173`
    - `http://localhost:5173/**`
+   - `http://localhost:5173/setup-password`
 3. Keep **Authentication → Providers → Email** enabled.
 4. Keep **Allow new users to sign up** disabled.
 5. Keep anonymous sign-ins disabled.
@@ -116,11 +123,11 @@ The first administrator must already exist in Auth and in `public.admins`.
 
 1. Open the Vercel URL.
 2. Confirm `/login` loads.
-3. Open `/dashboard`, `/students`, `/cohorts`, `/sync`, and `/mentor` while signed out. Each protected path must redirect to `/login`.
+3. Open `/dashboard`, `/students`, `/mentors`, `/cohorts`, `/sync`, and `/mentor` while signed out. Each protected path must redirect to `/login`.
 4. Refresh `/login` and a nested path such as `/students`. Vercel must rewrite those routes to `index.html` instead of returning 404. `/gsoc-api/2025.json` must proxy to the GSoC Organizations API so the admin import can run in the browser.
 5. Sign in with the administrator account.
 6. Refresh the dashboard.
-7. Open Students, a student profile, Cohorts, Reports, and Sync.
+7. Open Students, a student profile, Mentors, Cohorts, Reports, and Sync.
 8. Confirm the Sync page shows the latest GitHub Actions result.
 
 ## 6. GitHub Actions

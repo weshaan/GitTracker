@@ -35,6 +35,12 @@ vi.mock("@/services/gsoc-scope", () => ({
   loadGsocClassification: vi.fn(),
   scopedRepositoryIds: vi.fn(),
 }))
+vi.mock("@/services/mentors", () => ({
+  getActiveAssignmentForStudent: vi.fn(),
+  listMentors: vi.fn(),
+  assignStudentsToMentor: vi.fn(),
+  unassignStudent: vi.fn(),
+}))
 
 import { listCohorts } from "@/services/cohorts"
 import {
@@ -49,6 +55,7 @@ import {
 } from "@/services/contributions"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
+import { getActiveAssignmentForStudent, listMentors } from "@/services/mentors"
 import { getStudent, listStudents } from "@/services/students"
 
 describe("student profile data loading", () => {
@@ -70,6 +77,8 @@ describe("student profile data loading", () => {
       commits: [],
       reviews: [],
     })
+    vi.mocked(listMentors).mockResolvedValue([])
+    vi.mocked(getActiveAssignmentForStudent).mockResolvedValue(null)
   })
 
   it("shows a not-found state when the student does not exist", async () => {

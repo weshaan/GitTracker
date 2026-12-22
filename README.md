@@ -99,6 +99,8 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    - `supabase/migrations/20261221010000_gsoc_verified_owners.sql`
    - `supabase/migrations/20261221100000_student_full_name.sql`
    - `supabase/migrations/20261222180000_mentors.sql`
+   - `supabase/migrations/20261222190000_mentor_students.sql`
+   - `supabase/migrations/20261222200000_mentor_workspace_rls.sql`
 
 5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
@@ -161,10 +163,14 @@ From `frontend/`:
 - Unauthenticated (`anon`) clients have no table grants.
 - Administrator access to tracker data still requires `public.is_admin()`.
 - Mentor accounts are created only through the `provision-mentor` Edge Function. Mentors cannot create administrator accounts or change their own role.
+- Administrators invite mentors from `/mentors`. The function sends an email invitation so the mentor sets their own password at `/setup-password`. Permanent passwords are never shown to administrators.
+- Administrators assign students to mentors from `/mentors`, a mentor detail page, or student management. A student can have only one active primary mentor. Removing or changing an assignment keeps the previous row as history.
+- Mentors can read only their own profile and the students currently assigned to them.
+- Mentors can open `/mentor` and `/mentor/students/:studentId` for assigned students. Contribution records stay limited to those students through RLS.
 
 ## Database
 
-Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`.
+Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`. Student allocation adds `mentor_students`.
 
 `students.github_user_id` is the long-term GitHub identity because usernames can change.
 

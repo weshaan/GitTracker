@@ -23,9 +23,11 @@ function renderRoutes(initialPath: string) {
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<div>Dashboard screen</div>} />
           <Route path="/students" element={<div>Students screen</div>} />
+          <Route path="/mentors" element={<div>Mentors screen</div>} />
         </Route>
         <Route element={<MentorRoute />}>
           <Route path="/mentor" element={<div>Mentor workspace</div>} />
+          <Route path="/mentor/students/:studentId" element={<div>Mentor student workspace</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -127,6 +129,18 @@ describe("route protection", () => {
     expect(screen.getByText("Mentor workspace")).toBeInTheDocument()
   })
 
+  it("keeps mentors out of mentor management", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/mentors")
+    expect(screen.getByText("Mentor workspace")).toBeInTheDocument()
+  })
+
   it("keeps administrators out of the mentor workspace", () => {
     useAuthMock.mockReturnValue(
       authValue({
@@ -143,5 +157,29 @@ describe("route protection", () => {
     useAuthMock.mockReturnValue(authValue())
     renderRoutes("/mentor")
     expect(screen.getByText("Login screen")).toBeInTheDocument()
+  })
+
+  it("lets mentors open an assigned student workspace route", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/mentor/students/student-1")
+    expect(screen.getByText("Mentor student workspace")).toBeInTheDocument()
+  })
+
+  it("keeps administrators out of mentor student pages", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "admin",
+        isAdmin: true,
+      }),
+    )
+    renderRoutes("/mentor/students/student-1")
+    expect(screen.getByText("Dashboard screen")).toBeInTheDocument()
   })
 })

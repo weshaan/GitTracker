@@ -229,7 +229,7 @@ BEGIN
 
   SELECT count(*) INTO student_count FROM public.students;
   IF student_count <> 0 THEN
-    RAISE EXCEPTION 'mentor could read students';
+    RAISE EXCEPTION 'mentor could read unassigned students';
   END IF;
 
   UPDATE public.mentors SET is_active = false, full_name = 'Hacked';
@@ -285,6 +285,359 @@ BEGIN
         RAISE;
       END IF;
   END;
+END
+$$;
+RESET ROLE;
+
+-- Mentor-student assignment checks.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+DO $$
+DECLARE
+  cohort_id uuid;
+  student_one uuid;
+  student_two uuid;
+  mentor_one uuid;
+  mentor_two uuid;
+  assigned public.mentor_students;
+  active_count integer;
+  history_count integer;
+BEGIN
+  SELECT id INTO cohort_id FROM public.cohorts WHERE name = 'Verification Cohort';
+  IF cohort_id IS NULL THEN
+    RAISE EXCEPTION 'verification cohort is missing';
+  END IF;
+
+  INSERT INTO public.students (cohort_id, github_username, full_name)
+  VALUES (cohort_id, 'assigned-one', 'Assigned One')
+  RETURNING id INTO student_one;
+
+  INSERT INTO public.students (cohort_id, github_username, full_name)
+  VALUES (cohort_id, 'assigned-two', 'Assigned Two')
+  RETURNING id INTO student_two;
+
+  SELECT id INTO mentor_one FROM public.mentors WHERE user_id = '33333333-3333-3333-3333-333333333333';
+  SELECT id INTO mentor_two FROM public.mentors WHERE user_id = '55555555-5555-5555-5555-555555555555';
+
+  assigned := public.assign_student_to_mentor(student_one, mentor_one);
+  IF assigned.mentor_id <> mentor_one OR assigned.unassigned_at IS NOT NULL THEN
+    RAISE EXCEPTION 'admin could not assign a student to a mentor';
+  END IF;
+
+  PERFORM public.assign_student_to_mentor(student_two, mentor_one);
+
+  SELECT count(*) INTO active_count
+  FROM public.mentor_students
+  WHERE mentor_id = mentor_one AND unassigned_at IS NULL;
+  IF active_count <> 2 THEN
+    RAISE EXCEPTION 'admin could not assign multiple students to one mentor';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.mentor_students (mentor_id, student_id)
+    VALUES (mentor_two, student_one);
+    RAISE EXCEPTION 'a student received two active mentors';
+  EXCEPTION
+    WHEN unique_violation THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE anon;
+DO $$
+BEGIN
+  BEGIN
+    PERFORM 1 FROM public.mentor_students;
+    RAISE EXCEPTION 'anon was able to read mentor_students';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  student_count integer;
+  assignment_count integer;
+  other_mentor uuid;
+  assigned_student uuid;
+BEGIN
+  SELECT count(*) INTO student_count FROM public.students;
+  IF student_count <> 2 THEN
+    RAISE EXCEPTION 'mentor could not read only assigned students';
+  END IF;
+
+  SELECT count(*) INTO assignment_count FROM public.mentor_students;
+  IF assignment_count <> 2 THEN
+    RAISE EXCEPTION 'mentor could not read only their own assignments';
+  END IF;
+
+  SELECT id INTO other_mentor FROM public.mentors WHERE user_id = '55555555-5555-5555-5555-555555555555';
+  IF other_mentor IS NOT NULL THEN
+    RAISE EXCEPTION 'mentor could read another mentor profile';
+  END IF;
+
+  SELECT id INTO assigned_student FROM public.students WHERE github_username = 'assigned-one';
+
+  BEGIN
+    PERFORM public.assign_student_to_mentor(assigned_student, public.current_mentor_id());
+    RAISE EXCEPTION 'mentor could assign a student';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM = 'mentor could assign a student' THEN
+        RAISE;
+      END IF;
+  END;
+
+  BEGIN
+    INSERT INTO public.mentor_students (mentor_id, student_id)
+    VALUES (public.current_mentor_id(), assigned_student);
+    RAISE EXCEPTION 'mentor could insert an assignment';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN unique_violation THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+-- Contribution records for assigned students.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  student_one uuid;
+  student_two uuid;
+  repository_id uuid;
+BEGIN
+  SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
+  SELECT id INTO student_two FROM public.students WHERE github_username = 'assigned-two';
+
+  INSERT INTO public.repositories (github_repo_id, owner, name, full_name, html_url)
+  VALUES (9001, 'example-org', 'tracker', 'example-org/tracker', 'https://github.com/example-org/tracker')
+  RETURNING id INTO repository_id;
+
+  INSERT INTO public.pull_requests (
+    github_pr_id, student_id, repository_id, number, title, state, is_merged,
+    created_at_github, updated_at_github, html_url
+  ) VALUES
+    (9001, student_one, repository_id, 1, 'Assigned one PR', 'open', false, now(), now(), 'https://github.com/example-org/tracker/pull/1'),
+    (9002, student_two, repository_id, 2, 'Assigned two PR', 'open', false, now(), now(), 'https://github.com/example-org/tracker/pull/2');
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  pr_count integer;
+  repo_count integer;
+BEGIN
+  SELECT count(*) INTO pr_count FROM public.pull_requests;
+  IF pr_count <> 2 THEN
+    RAISE EXCEPTION 'mentor could not read pull requests for assigned students';
+  END IF;
+
+  SELECT count(*) INTO repo_count FROM public.repositories WHERE full_name = 'example-org/tracker';
+  IF repo_count <> 1 THEN
+    RAISE EXCEPTION 'mentor could not read a repository contributed to by an assigned student';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.pull_requests (
+      github_pr_id, student_id, repository_id, number, title, state,
+      created_at_github, updated_at_github, html_url
+    )
+    SELECT 9003, students.id, repositories.id, 3, 'Blocked PR', 'open', now(), now(), 'https://github.com/example-org/tracker/pull/3'
+    FROM public.students, public.repositories
+    WHERE students.github_username = 'assigned-one'
+      AND repositories.full_name = 'example-org/tracker';
+    RAISE EXCEPTION 'mentor could insert a pull request';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+DO $$
+DECLARE
+  student_count integer;
+  pr_count integer;
+BEGIN
+  SELECT count(*) INTO student_count FROM public.students;
+  IF student_count <> 0 THEN
+    RAISE EXCEPTION 'another mentor could read students assigned elsewhere';
+  END IF;
+
+  SELECT count(*) INTO pr_count FROM public.pull_requests;
+  IF pr_count <> 0 THEN
+    RAISE EXCEPTION 'another mentor could read pull requests for unassigned students';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  student_one uuid;
+  student_two uuid;
+  mentor_two uuid;
+  assigned public.mentor_students;
+  active_count integer;
+  history_count integer;
+BEGIN
+  SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
+  SELECT id INTO student_two FROM public.students WHERE github_username = 'assigned-two';
+  SELECT id INTO mentor_two FROM public.mentors WHERE user_id = '55555555-5555-5555-5555-555555555555';
+
+  assigned := public.assign_student_to_mentor(student_one, mentor_two);
+  IF assigned.mentor_id <> mentor_two THEN
+    RAISE EXCEPTION 'admin could not change a student mentor';
+  END IF;
+
+  SELECT count(*) INTO history_count
+  FROM public.mentor_students
+  WHERE student_id = student_one AND unassigned_at IS NOT NULL;
+  IF history_count <> 1 THEN
+    RAISE EXCEPTION 'changing a mentor did not retain assignment history';
+  END IF;
+
+  PERFORM public.unassign_student_from_mentor(student_two);
+
+  SELECT count(*) INTO active_count
+  FROM public.mentor_students
+  WHERE student_id = student_two AND unassigned_at IS NULL;
+  IF active_count <> 0 THEN
+    RAISE EXCEPTION 'admin could not remove a mentor assignment';
+  END IF;
+
+  SELECT count(*) INTO history_count
+  FROM public.mentor_students
+  WHERE student_id = student_two;
+  IF history_count <> 1 THEN
+    RAISE EXCEPTION 'removing an assignment deleted history';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  student_count integer;
+BEGIN
+  SELECT count(*) INTO student_count FROM public.students;
+  IF student_count <> 0 THEN
+    RAISE EXCEPTION 'mentor still saw students after reassignment or removal';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+DO $$
+DECLARE
+  student_count integer;
+BEGIN
+  SELECT count(*) INTO student_count FROM public.students WHERE github_username = 'assigned-two';
+  IF student_count <> 0 THEN
+    RAISE EXCEPTION 'another mentor could read an unassigned student';
+  END IF;
+
+  SELECT count(*) INTO student_count FROM public.students WHERE github_username = 'assigned-one';
+  IF student_count <> 1 THEN
+    RAISE EXCEPTION 'the current mentor could not read the reassigned student';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  pr_count integer;
+BEGIN
+  SELECT count(*) INTO pr_count FROM public.pull_requests;
+  IF pr_count <> 0 THEN
+    RAISE EXCEPTION 'mentor still saw pull requests after reassignment or removal';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+DO $$
+DECLARE
+  pr_count integer;
+BEGIN
+  SELECT count(*) INTO pr_count
+  FROM public.pull_requests
+  WHERE title = 'Assigned one PR';
+  IF pr_count <> 1 THEN
+    RAISE EXCEPTION 'the current mentor could not read the reassigned student pull request';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  pr_count integer;
+BEGIN
+  SELECT count(*) INTO pr_count FROM public.pull_requests;
+  IF pr_count <> 2 THEN
+    RAISE EXCEPTION 'admin could not read pull requests after mentor workspace policies';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);
+DO $$
+DECLARE
+  student_count integer;
+BEGIN
+  SELECT count(*) INTO student_count FROM public.students;
+  IF student_count <> 0 THEN
+    RAISE EXCEPTION 'inactive mentor could read students';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+DO $$
+DECLARE
+  assignment_count integer;
+BEGIN
+  SELECT count(*) INTO assignment_count FROM public.mentor_students;
+  IF assignment_count <> 0 THEN
+    RAISE EXCEPTION 'unrelated authenticated user could read mentor assignments';
+  END IF;
 END
 $$;
 RESET ROLE;
