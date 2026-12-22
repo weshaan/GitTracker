@@ -44,6 +44,9 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument()
     expect(screen.queryByText(/create account/i)).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /sign up/i })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Open Source Contributor Playbook" }),
+    ).toHaveAttribute("href", "/playbook")
   })
 
   it("shows invalid credential errors from the auth service", async () => {

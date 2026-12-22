@@ -16,6 +16,7 @@ function renderRoutes(initialPath: string) {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
+        <Route path="/playbook" element={<div>Playbook screen</div>} />
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<div>Login screen</div>} />
         </Route>
@@ -79,5 +80,11 @@ describe("route protection", () => {
     useAuthMock.mockReturnValue(authValue({ status: "loading" }))
     renderRoutes("/")
     expect(screen.getByText("Checking session")).toBeInTheDocument()
+  })
+
+  it("lets unauthenticated readers open the playbook", () => {
+    useAuthMock.mockReturnValue(authValue())
+    renderRoutes("/playbook")
+    expect(screen.getByText("Playbook screen")).toBeInTheDocument()
   })
 })

@@ -106,12 +106,13 @@ The first administrator must already exist in Auth and in `public.admins`.
 
 1. Open the Vercel URL.
 2. Confirm `/login` loads.
-3. Open `/dashboard`, `/students`, `/cohorts`, and `/sync` while signed out. Each protected path must redirect to `/login`.
-4. Refresh `/login` and a nested path such as `/students`. Vercel must rewrite those routes to `index.html` instead of returning 404. `/gsoc-api/2025.json` must proxy to the GSoC Organizations API so the admin import can run in the browser.
-5. Sign in with the administrator account.
-6. Refresh the dashboard.
-7. Open Students, a student profile, Cohorts, Reports, and Sync.
-8. Confirm the Sync page shows the latest GitHub Actions result.
+3. Confirm `/playbook` loads without signing in and does not offer a PDF download.
+4. Open `/dashboard`, `/students`, `/cohorts`, and `/sync` while signed out. Each protected path must redirect to `/login`.
+5. Refresh `/login` and a nested path such as `/students`. Vercel must rewrite those routes to `index.html` instead of returning 404. `/gsoc-api/2025.json` must proxy to the GSoC Organizations API so the admin import can run in the browser.
+6. Sign in with the administrator account.
+7. Refresh the dashboard.
+8. Open Students, a student profile, Cohorts, Reports, and Sync.
+9. Confirm the Sync page shows the latest GitHub Actions result.
 
 ## 6. GitHub Actions
 

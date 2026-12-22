@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -92,6 +92,13 @@ export function LoginPage() {
               {isSubmitting ? "Signing in..." : "Sign in"}
             </Button>
           </form>
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            Students can read the{" "}
+            <Link to="/playbook" className="underline underline-offset-4">
+              Open Source Contributor Playbook
+            </Link>
+            .
+          </p>
         </CardContent>
       </Card>
     </div>

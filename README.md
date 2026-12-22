@@ -1,6 +1,6 @@
 # Open Source Progress Tracker
 
-Admin-only application for tracking public GitHub contributions of enrolled students.
+Admin-only application for tracking public GitHub contributions of enrolled students. Students can read the Open Source Contributor Playbook at `/playbook` without signing in.
 
 This repository contains Milestone 1 (foundation and database), Milestone 2 (GitHub integration engine), Milestone 3 (admin dashboard and analytics), Milestone 4 (automated GitHub synchronization), and Milestone 5 (deployment and production readiness).
 
@@ -146,10 +146,11 @@ From `frontend/`:
 
 ## Authentication and access control
 
-- Only administrators can use the application.
+- Only administrators can use the tracker pages.
 - There is no public signup page. `/signup` redirects to `/login`.
 - Public signup is disabled in the hosted Supabase project.
-- Unauthenticated users are redirected to `/login`.
+- Unauthenticated users are redirected to `/login`, except for `/playbook`.
+- `/playbook` serves The Open Source Contributor Playbook as HTML. The PDF is not hosted on the site.
 - Authenticated users who are not on the `admins` allowlist cannot read application records.
 - Every application table has RLS enabled and forced.
 - Unauthenticated (`anon`) clients have no table grants.
@@ -188,6 +189,7 @@ The CLI looks up enrolled students. It does not create them.
 
 After signing in, administrators can:
 
+- Open the Open Source Contributor Playbook
 - View contribution metrics, charts, student activity, and recent events
 - Filter by UTC date range, cohort, student, contribution type, and repository
 - Enroll, edit, deactivate, and CSV-import students by student name and GitHub username

@@ -26,6 +26,9 @@ backups/
 *.sql.gz
 *.backup
 
+# Keep the playbook source PDF off the hosted site and public repository
+docs/*.pdf
+
 # Logs
 logs
 *.log
