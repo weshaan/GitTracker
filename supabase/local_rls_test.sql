@@ -584,6 +584,187 @@ END
 $$;
 RESET ROLE;
 
+-- Mentor notes and goals while both students are assigned to mentor one.
+SET ROLE anon;
+DO $$
+BEGIN
+  BEGIN
+    PERFORM 1 FROM public.mentor_student_notes;
+    RAISE EXCEPTION 'anon was able to read mentor_student_notes';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+  BEGIN
+    PERFORM 1 FROM public.mentor_student_goals;
+    RAISE EXCEPTION 'anon was able to read mentor_student_goals';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  student_one uuid;
+  mentor_one uuid;
+  saved_note public.mentor_student_notes;
+  saved_goal public.mentor_student_goals;
+  first_completed timestamptz;
+  note_count integer;
+BEGIN
+  SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
+  mentor_one := public.current_mentor_id();
+
+  INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, title, content)
+  VALUES (mentor_one, student_one, 'progress', 'First observation', 'Opened a documentation pull request.')
+  RETURNING * INTO saved_note;
+
+  IF saved_note.created_by <> '33333333-3333-3333-3333-333333333333' THEN
+    RAISE EXCEPTION 'mentor note author was not set from the signed-in user';
+  END IF;
+
+  UPDATE public.mentor_student_notes
+  SET content = 'Opened a documentation pull request and asked for review.'
+  WHERE id = saved_note.id;
+
+  INSERT INTO public.mentor_student_goals (mentor_id, student_id, title, status, priority, due_date)
+  VALUES (mentor_one, student_one, 'Open a second pull request', 'pending', 'high', DATE '2026-12-01')
+  RETURNING * INTO saved_goal;
+
+  UPDATE public.mentor_student_goals
+  SET status = 'completed'
+  WHERE id = saved_goal.id
+  RETURNING completed_at INTO first_completed;
+
+  IF first_completed IS NULL THEN
+    RAISE EXCEPTION 'completing a goal did not set completed_at';
+  END IF;
+
+  UPDATE public.mentor_student_goals
+  SET title = 'Open a second pull request'
+  WHERE id = saved_goal.id;
+
+  SELECT completed_at INTO first_completed
+  FROM public.mentor_student_goals
+  WHERE id = saved_goal.id;
+  IF first_completed IS NULL THEN
+    RAISE EXCEPTION 'completed goals did not retain completed_at';
+  END IF;
+
+  UPDATE public.mentor_student_goals
+  SET status = 'in_progress'
+  WHERE id = saved_goal.id;
+
+  SELECT completed_at INTO first_completed
+  FROM public.mentor_student_goals
+  WHERE id = saved_goal.id;
+  IF first_completed IS NOT NULL THEN
+    RAISE EXCEPTION 'reopening a goal did not clear completed_at';
+  END IF;
+
+  BEGIN
+    UPDATE public.mentor_student_notes
+    SET mentor_id = '00000000-0000-0000-0000-000000000099'
+    WHERE id = saved_note.id;
+    RAISE EXCEPTION 'mentor could change a note mentor identity';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE '%mentor could change%' THEN
+        RAISE;
+      END IF;
+  END;
+
+  SELECT count(*) INTO note_count FROM public.mentor_student_notes;
+  IF note_count <> 1 THEN
+    RAISE EXCEPTION 'mentor could not read their own notes';
+  END IF;
+
+  INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+  VALUES (mentor_one, student_one, 'general', 'Temporary note for delete check.');
+  DELETE FROM public.mentor_student_notes
+  WHERE content = 'Temporary note for delete check.';
+  GET DIAGNOSTICS note_count = ROW_COUNT;
+  IF note_count <> 1 THEN
+    RAISE EXCEPTION 'mentor could not delete their own note';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+DO $$
+DECLARE
+  student_one uuid;
+  mentor_two uuid;
+  note_count integer;
+  goal_count integer;
+BEGIN
+  SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
+  mentor_two := public.current_mentor_id();
+
+  SELECT count(*) INTO note_count FROM public.mentor_student_notes;
+  IF note_count <> 0 THEN
+    RAISE EXCEPTION 'another mentor could read private notes';
+  END IF;
+
+  SELECT count(*) INTO goal_count FROM public.mentor_student_goals;
+  IF goal_count <> 0 THEN
+    RAISE EXCEPTION 'another mentor could read private goals';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+    VALUES (mentor_two, student_one, 'general', 'Should not be stored.');
+    RAISE EXCEPTION 'another mentor could create a note for an unassigned student';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN check_violation THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  note_count integer;
+  goal_count integer;
+BEGIN
+  SELECT count(*) INTO note_count FROM public.mentor_student_notes;
+  IF note_count <> 1 THEN
+    RAISE EXCEPTION 'admin could not inspect mentor notes';
+  END IF;
+
+  SELECT count(*) INTO goal_count FROM public.mentor_student_goals;
+  IF goal_count <> 1 THEN
+    RAISE EXCEPTION 'admin could not inspect mentor goals';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+    SELECT mentor_id, student_id, 'general', 'Admin should not write notes.'
+    FROM public.mentor_student_notes
+    LIMIT 1;
+    RAISE EXCEPTION 'admin could insert a mentoring note';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN check_violation THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
 DO $$
@@ -639,6 +820,84 @@ BEGIN
   SELECT count(*) INTO student_count FROM public.students;
   IF student_count <> 0 THEN
     RAISE EXCEPTION 'mentor still saw students after reassignment or removal';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  note_count integer;
+  student_one uuid;
+BEGIN
+  SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
+
+  SELECT count(*) INTO note_count FROM public.mentor_student_notes;
+  IF note_count <> 1 THEN
+    RAISE EXCEPTION 'previous mentor lost access to their own historical notes';
+  END IF;
+
+  BEGIN
+    UPDATE public.mentor_student_notes
+    SET content = 'Changed after reassignment.'
+    WHERE student_id = COALESCE(student_one, (SELECT student_id FROM public.mentor_student_notes LIMIT 1));
+    IF FOUND THEN
+      RAISE EXCEPTION 'previous mentor could still edit a reassigned student note';
+    END IF;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+    VALUES (
+      public.current_mentor_id(),
+      COALESCE(student_one, (SELECT student_id FROM public.mentor_student_notes LIMIT 1)),
+      'general',
+      'Should not be stored after reassignment.'
+    );
+    RAISE EXCEPTION 'previous mentor could create a note after reassignment';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN check_violation THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+DO $$
+DECLARE
+  note_count integer;
+  student_one uuid;
+BEGIN
+  SELECT count(*) INTO note_count FROM public.mentor_student_notes;
+  IF note_count <> 0 THEN
+    RAISE EXCEPTION 'new mentor could read the previous mentor private notes';
+  END IF;
+
+  SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
+  INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+  VALUES (public.current_mentor_id(), student_one, 'meeting', 'New mentor meeting note.');
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  note_count integer;
+BEGIN
+  SELECT count(*) INTO note_count FROM public.mentor_student_notes;
+  IF note_count <> 2 THEN
+    RAISE EXCEPTION 'admin could not inspect notes after reassignment';
   END IF;
 END
 $$;

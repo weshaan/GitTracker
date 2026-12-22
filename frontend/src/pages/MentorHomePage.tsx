@@ -37,6 +37,10 @@ export function MentorHomePage() {
           completionPercent: null,
         },
         pendingReviews: [],
+        recentlyUpdatedRecords: [],
+        approachingGoals: [],
+        overdueGoals: [],
+        studentsNeedingCheckIn: [],
       }
     }
     return loadMentorDashboard(mentor.id)
@@ -106,6 +110,108 @@ export function MentorHomePage() {
               )}
             </CardContent>
           </Card>
+
+          <div className="grid gap-3 xl:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Recently updated student records</CardTitle>
+                <CardDescription>Latest note or goal changes for assigned students.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {state.data.recentlyUpdatedRecords.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No mentoring records have been updated yet.</p>
+                ) : (
+                  state.data.recentlyUpdatedRecords.map((item) => (
+                    <div key={item.studentId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <Link
+                        to={`/mentor/students/${item.studentId}#mentoring-history`}
+                        className="font-medium underline-offset-4 hover:underline"
+                      >
+                        {item.studentName}
+                      </Link>
+                      <span className="text-muted-foreground">{formatUtcDate(item.updatedAt)}</span>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Students to check in with</CardTitle>
+                <CardDescription>
+                  Assigned students whose latest mentoring note is older than 7 days, or who have no notes yet.
+                  This is a reminder to check in, not a performance judgment.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {state.data.studentsNeedingCheckIn.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Every assigned student has a mentoring note from the last 7 days.</p>
+                ) : (
+                  state.data.studentsNeedingCheckIn.map((item) => (
+                    <div key={item.studentId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <Link
+                        to={`/mentor/students/${item.studentId}#mentoring-history`}
+                        className="font-medium underline-offset-4 hover:underline"
+                      >
+                        {item.studentName}
+                      </Link>
+                      <span className="text-muted-foreground">
+                        {item.lastNoteAt ? `Last note ${formatUtcDate(item.lastNoteAt)}` : "No notes yet"}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Goals approaching deadlines</CardTitle>
+                <CardDescription>Open goals due within the next 7 days.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {state.data.approachingGoals.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No open goals are due in the next 7 days.</p>
+                ) : (
+                  state.data.approachingGoals.map((item) => (
+                    <Link
+                      key={item.goalId}
+                      to={`/mentor/students/${item.studentId}#goals`}
+                      className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/40"
+                    >
+                      <p className="font-medium">{item.title}</p>
+                      <p className="text-muted-foreground">
+                        {item.studentName} · Due {item.dueDate}
+                      </p>
+                    </Link>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Overdue goals</CardTitle>
+                <CardDescription>Open goals whose due date has passed.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {state.data.overdueGoals.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No open goals are overdue.</p>
+                ) : (
+                  state.data.overdueGoals.map((item) => (
+                    <Link
+                      key={item.goalId}
+                      to={`/mentor/students/${item.studentId}#goals`}
+                      className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/40"
+                    >
+                      <p className="font-medium">{item.title}</p>
+                      <p className="text-muted-foreground">
+                        {item.studentName} · Due {item.dueDate}
+                      </p>
+                    </Link>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
 
           {state.data.recentlyUpdatedStudents.length > 0 ? (
             <Card>

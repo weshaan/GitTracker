@@ -166,6 +166,37 @@ export type MentorPrReviewEvent = {
   performed_at: string
 }
 
+export type MentorNoteType = "general" | "meeting" | "progress" | "concern" | "achievement"
+export type MentorGoalStatus = "pending" | "in_progress" | "completed" | "cancelled"
+export type MentorGoalPriority = "low" | "medium" | "high"
+
+export type MentorStudentNote = {
+  id: string
+  mentor_id: string
+  student_id: string
+  note_type: MentorNoteType
+  title: string | null
+  content: string
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type MentorStudentGoal = {
+  id: string
+  mentor_id: string
+  student_id: string
+  title: string
+  description: string | null
+  status: MentorGoalStatus
+  priority: MentorGoalPriority
+  due_date: string | null
+  completed_at: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
 export type GsocOrganization = {
   id: string
   name: string

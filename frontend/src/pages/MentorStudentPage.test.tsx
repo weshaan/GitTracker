@@ -174,6 +174,43 @@ describe("MentorStudentPage", () => {
           htmlUrl: "https://github.com/numpy/numpy/pull/12",
         },
       ],
+      notes: [
+        {
+          id: "note-1",
+          mentor_id: "mentor-1",
+          student_id: "student-1",
+          note_type: "progress",
+          title: "Opened first pull request",
+          content: "Ada opened a documentation pull request.",
+          created_by: "user-1",
+          created_at: "2026-12-20T10:00:00.000Z",
+          updated_at: "2026-12-20T10:00:00.000Z",
+        },
+      ],
+      goals: [
+        {
+          id: "goal-1",
+          mentor_id: "mentor-1",
+          student_id: "student-1",
+          title: "Open a second pull request",
+          description: "Follow up on the first contribution.",
+          status: "pending",
+          priority: "high",
+          due_date: "2026-12-01",
+          completed_at: null,
+          created_by: "user-1",
+          created_at: "2026-12-18T10:00:00.000Z",
+          updated_at: "2026-12-18T10:00:00.000Z",
+        },
+      ],
+      mentoringSummary: {
+        totalGoals: 1,
+        completedGoals: 0,
+        pendingGoals: 1,
+        overdueGoals: 1,
+        totalNotes: 1,
+        lastMentoringUpdate: "2026-12-20T10:00:00.000Z",
+      },
     })
 
     renderPage()
@@ -200,6 +237,12 @@ describe("MentorStudentPage", () => {
     expect(screen.getAllByRole("link", { name: "Open change" })).toHaveLength(1)
     expect(screen.getByRole("button", { name: "Awaiting Review" })).toBeInTheDocument()
     expect(screen.getAllByRole("button", { name: "Mark as Reviewed" }).length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "Goals" })).toBeInTheDocument()
+    expect(screen.getByText("Open a second pull request")).toBeInTheDocument()
+    expect(screen.getByText("Overdue")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Mentoring History" })).toBeInTheDocument()
+    expect(screen.getByText("Opened first pull request")).toBeInTheDocument()
+    expect(screen.getByText("Mentoring notes")).toBeInTheDocument()
   })
 
   it("shows empty states when an assigned student has no stored activity", async () => {
@@ -234,6 +277,16 @@ describe("MentorStudentPage", () => {
       issues: [],
       commits: [],
       recentActivity: [],
+      notes: [],
+      goals: [],
+      mentoringSummary: {
+        totalGoals: 0,
+        completedGoals: 0,
+        pendingGoals: 0,
+        overdueGoals: 0,
+        totalNotes: 0,
+        lastMentoringUpdate: null,
+      },
     })
 
     renderPage()
@@ -242,5 +295,9 @@ describe("MentorStudentPage", () => {
     expect(screen.getByText("This student has no stored pull requests.")).toBeInTheDocument()
     expect(screen.getByText("This student has no stored issues.")).toBeInTheDocument()
     expect(screen.getByText("This student has no stored commits.")).toBeInTheDocument()
+    expect(
+      screen.getByText("No mentoring notes yet. Add your first observation to start tracking this student's progress."),
+    ).toBeInTheDocument()
+    expect(screen.getByText("Add a goal to track the next step for this student.")).toBeInTheDocument()
   })
 })

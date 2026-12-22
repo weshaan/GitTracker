@@ -163,4 +163,24 @@ describe("RLS-protected data access", () => {
     expect(migration).not.toContain("GRANT UPDATE ON TABLE public.mentor_pr_reviews")
     expect(migration).toContain("Mentors can only review pull requests for currently assigned students")
   })
+
+  it("keeps mentor notes and goals private to the writing mentor", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261222220000_mentor_student_notes_goals.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("CREATE TABLE public.mentor_student_notes")
+    expect(migration).toContain("CREATE TABLE public.mentor_student_goals")
+    expect(migration).toContain("ALTER TABLE public.mentor_student_notes ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("ALTER TABLE public.mentor_student_goals ENABLE ROW LEVEL SECURITY")
+    expect(migration).toContain("mentor_student_notes_mentor_select")
+    expect(migration).toContain("mentor_student_goals_mentor_select")
+    expect(migration).toContain("mentor_id = (SELECT public.current_mentor_id())")
+    expect(migration).toContain("public.is_assigned_student(student_id)")
+    expect(migration).toContain("Mentoring record identity cannot be changed")
+    expect(migration).toContain("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mentor_student_notes TO authenticated")
+    expect(migration).toContain("REVOKE ALL ON TABLE public.mentor_student_notes FROM anon, authenticated, PUBLIC")
+    expect(migration).not.toContain("mentor_student_notes_admin_insert")
+    expect(migration).not.toContain("mentor_student_goals_admin_update")
+  })
 })

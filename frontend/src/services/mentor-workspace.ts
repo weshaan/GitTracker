@@ -20,6 +20,16 @@ import {
   listAllPullRequests,
 } from "@/services/contributions"
 import { listGsocOrganizations, listGsocRepositories } from "@/services/gsoc-organizations"
+import {
+  isGoalApproachingDeadline,
+  isGoalOverdue,
+  latestNoteTimestamp,
+  latestRecordTimestamp,
+  mentoringSummary,
+  needsMentoringCheckIn,
+  type MentoringSummary,
+} from "@/lib/mentor-mentoring"
+import { listMentorStudentGoals, listMentorStudentNotes } from "@/services/mentor-mentoring"
 import { listMentorPrReviewEvents, listMentorPrReviews } from "@/services/mentor-pr-reviews"
 import { listAssignedStudents, mentorStudentDisplayName } from "@/services/mentors"
 import type { AssignedStudent } from "@/types/mentors"
@@ -31,6 +41,8 @@ import type {
   Issue,
   MentorPrReview,
   MentorPrReviewEvent,
+  MentorStudentGoal,
+  MentorStudentNote,
   PullRequest,
   Repository,
   Student,
@@ -57,6 +69,28 @@ export type MentorStudentCard = AssignedStudent & {
   stats: StudentContributionStats
 }
 
+export type MentorDashboardGoalItem = {
+  goalId: string
+  studentId: string
+  studentName: string
+  title: string
+  dueDate: string
+  status: MentorStudentGoal["status"]
+  priority: MentorStudentGoal["priority"]
+}
+
+export type MentorDashboardRecordItem = {
+  studentId: string
+  studentName: string
+  updatedAt: string
+}
+
+export type MentorDashboardCheckInItem = {
+  studentId: string
+  studentName: string
+  lastNoteAt: string | null
+}
+
 export type MentorDashboardData = {
   students: MentorStudentCard[]
   assignedStudentCount: number
@@ -65,6 +99,10 @@ export type MentorDashboardData = {
   recentlyUpdatedStudents: MentorStudentCard[]
   reviewSummary: MentorPrReviewSummary
   pendingReviews: PendingPrReviewItem[]
+  recentlyUpdatedRecords: MentorDashboardRecordItem[]
+  approachingGoals: MentorDashboardGoalItem[]
+  overdueGoals: MentorDashboardGoalItem[]
+  studentsNeedingCheckIn: MentorDashboardCheckInItem[]
 }
 
 export type MentorStudentDetail = Pick<
@@ -91,6 +129,9 @@ export type MentorStudentWorkspace = {
   issues: Issue[]
   commits: Commit[]
   recentActivity: MentorActivityEvent[]
+  notes: MentorStudentNote[]
+  goals: MentorStudentGoal[]
+  mentoringSummary: MentoringSummary
 }
 
 type StudentJoin = {
@@ -229,16 +270,22 @@ export async function loadMentorDashboard(mentorId: string): Promise<MentorDashb
         completionPercent: null,
       },
       pendingReviews: [],
+      recentlyUpdatedRecords: [],
+      approachingGoals: [],
+      overdueGoals: [],
+      studentsNeedingCheckIn: [],
     }
   }
 
   const studentIds = students.map((student) => student.id)
   const range = lifetimeRange()
-  const [pullRequests, issues, commits, mapping] = await Promise.all([
+  const [pullRequests, issues, commits, mapping, notes, goals] = await Promise.all([
     listAllPullRequests({ studentIds, range }),
     listAllIssues({ studentIds, range }),
     listAllCommits({ studentIds, range }),
     loadGsocMapping(),
+    listMentorStudentNotes({ mentorId, studentIds }),
+    listMentorStudentGoals({ mentorId, studentIds }),
   ])
   const repositories = await listRepositoriesByIds(repositoryIdsFromRecords(pullRequests, issues, commits))
   const { reviews } = await loadReviewsForPullRequests(pullRequests, mentorId)
@@ -305,6 +352,77 @@ export async function loadMentorDashboard(mentorId: string): Promise<MentorDashb
           },
         ]
       }),
+    recentlyUpdatedRecords: students
+      .map((student) => {
+        const updatedAt = latestRecordTimestamp(
+          notes.filter((note) => note.student_id === student.id),
+          goals.filter((goal) => goal.student_id === student.id),
+        )
+        if (!updatedAt) {
+          return null
+        }
+        return {
+          studentId: student.id,
+          studentName: mentorStudentDisplayName(student),
+          updatedAt,
+        }
+      })
+      .filter((item): item is MentorDashboardRecordItem => Boolean(item))
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      .slice(0, 5),
+    approachingGoals: goals
+      .filter((goal) => isGoalApproachingDeadline(goal))
+      .flatMap((goal) => {
+        const student = studentsById.get(goal.student_id)
+        if (!student || !goal.due_date) {
+          return []
+        }
+        return [
+          {
+            goalId: goal.id,
+            studentId: student.id,
+            studentName: mentorStudentDisplayName(student),
+            title: goal.title,
+            dueDate: goal.due_date,
+            status: goal.status,
+            priority: goal.priority,
+          },
+        ]
+      })
+      .sort((left, right) => left.dueDate.localeCompare(right.dueDate)),
+    overdueGoals: goals
+      .filter((goal) => isGoalOverdue(goal))
+      .flatMap((goal) => {
+        const student = studentsById.get(goal.student_id)
+        if (!student || !goal.due_date) {
+          return []
+        }
+        return [
+          {
+            goalId: goal.id,
+            studentId: student.id,
+            studentName: mentorStudentDisplayName(student),
+            title: goal.title,
+            dueDate: goal.due_date,
+            status: goal.status,
+            priority: goal.priority,
+          },
+        ]
+      })
+      .sort((left, right) => left.dueDate.localeCompare(right.dueDate)),
+    studentsNeedingCheckIn: students
+      .map((student) => {
+        const lastNoteAt = latestNoteTimestamp(notes.filter((note) => note.student_id === student.id))
+        if (!needsMentoringCheckIn(lastNoteAt)) {
+          return null
+        }
+        return {
+          studentId: student.id,
+          studentName: mentorStudentDisplayName(student),
+          lastNoteAt,
+        }
+      })
+      .filter((item): item is MentorDashboardCheckInItem => Boolean(item)),
   }
 }
 
@@ -318,11 +436,13 @@ export async function loadMentorStudentWorkspace(
   }
 
   const range = lifetimeRange()
-  const [pullRequests, issues, commits, mapping] = await Promise.all([
+  const [pullRequests, issues, commits, mapping, notes, goals] = await Promise.all([
     listAllPullRequests({ studentIds: [student.id], range }),
     listAllIssues({ studentIds: [student.id], range }),
     listAllCommits({ studentIds: [student.id], range }),
     loadGsocMapping(),
+    listMentorStudentNotes({ mentorId, studentId: student.id }),
+    listMentorStudentGoals({ mentorId, studentId: student.id }),
   ])
   const { reviews, events } = await loadReviewsForPullRequests(pullRequests, mentorId)
   const reviewedPullRequests = sortPullRequestsForReview(attachReviews(pullRequests, reviews, events))
@@ -352,7 +472,74 @@ export async function loadMentorStudentWorkspace(
     issues: [...issues].sort((left, right) => right.created_at_github.localeCompare(left.created_at_github)),
     commits: [...commits].sort((left, right) => right.authored_at.localeCompare(left.authored_at)),
     recentActivity: recentMentorActivity({ pullRequests, issues, commits }),
+    notes,
+    goals,
+    mentoringSummary: mentoringSummary(notes, goals),
   }
+}
+
+export type MentorStudentMentoringRecord = {
+  student: AssignedStudent
+  currentlyAssigned: boolean
+  notes: MentorStudentNote[]
+  goals: MentorStudentGoal[]
+  summary: MentoringSummary
+}
+
+async function listStudentsForMentoringRecords(studentIds: string[]): Promise<AssignedStudent[]> {
+  if (studentIds.length === 0) {
+    return []
+  }
+  const client = requireSupabase()
+  const { data, error } = await client
+    .from("students")
+    .select(
+      "id, full_name, github_username, github_name, profile_url, avatar_url, is_active, cohort_id, cohorts(id, name)",
+    )
+    .in("id", studentIds)
+    .order("github_username")
+  throwIfError(error, "Unable to load students for mentoring records.")
+  return ((data ?? []) as Array<StudentJoin>).map((student) => ({
+    id: student.id,
+    full_name: student.full_name,
+    github_username: student.github_username,
+    github_name: student.github_name,
+    profile_url: student.profile_url,
+    avatar_url: student.avatar_url,
+    is_active: student.is_active,
+    cohort_id: student.cohort_id,
+    cohorts: firstRelation(student.cohorts),
+    assigned_at: "",
+    assignment_id: "",
+  }))
+}
+
+export async function loadMentorMentoringRecords(mentorId: string): Promise<MentorStudentMentoringRecord[]> {
+  const [assigned, notes, goals] = await Promise.all([
+    listAssignedStudents(mentorId),
+    listMentorStudentNotes({ mentorId }),
+    listMentorStudentGoals({ mentorId }),
+  ])
+  const assignedIds = new Set(assigned.map((student) => student.id))
+  const historicalIds = [
+    ...new Set([...notes, ...goals].map((row) => row.student_id).filter((studentId) => !assignedIds.has(studentId))),
+  ]
+  const historicalStudents = await listStudentsForMentoringRecords(historicalIds)
+  const students = [...assigned, ...historicalStudents]
+  if (students.length === 0) {
+    return []
+  }
+  return students.map((student) => {
+    const studentNotes = notes.filter((note) => note.student_id === student.id)
+    const studentGoals = goals.filter((goal) => goal.student_id === student.id)
+    return {
+      student,
+      currentlyAssigned: assignedIds.has(student.id),
+      notes: studentNotes,
+      goals: studentGoals,
+      summary: mentoringSummary(studentNotes, studentGoals),
+    }
+  })
 }
 
 export type MentorStudentReviewProgress = {

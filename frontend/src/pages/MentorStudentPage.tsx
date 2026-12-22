@@ -6,6 +6,9 @@ import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { MentorContributions } from "@/components/mentors/MentorContributions"
+import { MentorGoalsSection } from "@/components/mentors/MentorGoalsSection"
+import { MentorMentoringHistory } from "@/components/mentors/MentorMentoringHistory"
+import { MentorMentoringSummary } from "@/components/mentors/MentorMentoringSummary"
 import { MentorOrganizationActivity } from "@/components/mentors/MentorOrganizationActivity"
 import { MentorPullRequestList } from "@/components/mentors/MentorPullRequestList"
 import { MentorStudentOverview } from "@/components/mentors/MentorStudentOverview"
@@ -19,6 +22,8 @@ const SECTIONS = [
   { href: "#overview", label: "Overview" },
   { href: "#organizations", label: "Organizations" },
   { href: "#pull-requests", label: "Pull requests" },
+  { href: "#goals", label: "Goals" },
+  { href: "#mentoring-history", label: "Mentoring History" },
   { href: "#contributions", label: "Contributions" },
 ]
 
@@ -95,8 +100,32 @@ export function MentorStudentPage() {
         mentorName={mentorName}
         stats={state.data.stats}
       />
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-lg font-semibold">Mentoring summary</h3>
+          <p className="text-sm text-muted-foreground">
+            Counts from this mentor's notes and goals. These totals do not score student performance.
+          </p>
+        </div>
+        <MentorMentoringSummary summary={state.data.mentoringSummary} />
+      </section>
       <MentorOrganizationActivity organizations={state.data.organizations} />
       <MentorPullRequestList pullRequests={state.data.pullRequests} canReview />
+      <MentorGoalsSection
+        goals={state.data.goals}
+        mentorId={mentor?.id ?? ""}
+        studentId={state.data.student.id}
+        canEdit
+        onChanged={state.reload}
+      />
+      <MentorMentoringHistory
+        notes={state.data.notes}
+        mentorId={mentor?.id ?? ""}
+        studentId={state.data.student.id}
+        authorName={mentorName}
+        canEdit
+        onChanged={state.reload}
+      />
       <MentorContributions
         stats={state.data.stats}
         issues={state.data.issues}

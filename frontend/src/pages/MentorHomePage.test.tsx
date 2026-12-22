@@ -60,6 +60,10 @@ describe("MentorHomePage", () => {
         completionPercent: null,
       },
       pendingReviews: [],
+      recentlyUpdatedRecords: [],
+      approachingGoals: [],
+      overdueGoals: [],
+      studentsNeedingCheckIn: [],
     })
   })
 
@@ -102,6 +106,42 @@ describe("MentorHomePage", () => {
           htmlUrl: "https://github.com/numpy/numpy/pull/12",
           createdAt: "2026-12-01T00:00:00.000Z",
           openFor: "Open for 21 days",
+        },
+      ],
+      recentlyUpdatedRecords: [
+        {
+          studentId: "student-1",
+          studentName: "Ada Lovelace",
+          updatedAt: "2026-12-20T10:00:00.000Z",
+        },
+      ],
+      approachingGoals: [
+        {
+          goalId: "goal-soon",
+          studentId: "student-1",
+          studentName: "Ada Lovelace",
+          title: "Finish docs follow-up",
+          dueDate: "2026-12-24",
+          status: "pending",
+          priority: "medium",
+        },
+      ],
+      overdueGoals: [
+        {
+          goalId: "goal-late",
+          studentId: "student-1",
+          studentName: "Ada Lovelace",
+          title: "Open a second pull request",
+          dueDate: "2026-12-01",
+          status: "pending",
+          priority: "high",
+        },
+      ],
+      studentsNeedingCheckIn: [
+        {
+          studentId: "student-1",
+          studentName: "Ada Lovelace",
+          lastNoteAt: null,
         },
       ],
       students: [
@@ -155,6 +195,17 @@ describe("MentorHomePage", () => {
     expect(screen.getByRole("link", { name: /Open change/ })).toHaveAttribute(
       "href",
       "/mentor/students/student-1#pull-requests",
+    )
+    expect(screen.getByText("Recently updated student records")).toBeInTheDocument()
+    expect(screen.getByText("Students to check in with")).toBeInTheDocument()
+    expect(screen.getByText(/This is a reminder to check in, not a performance judgment/)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Finish docs follow-up/ })).toHaveAttribute(
+      "href",
+      "/mentor/students/student-1#goals",
+    )
+    expect(screen.getByRole("link", { name: /Open a second pull request/ })).toHaveAttribute(
+      "href",
+      "/mentor/students/student-1#goals",
     )
   })
 })

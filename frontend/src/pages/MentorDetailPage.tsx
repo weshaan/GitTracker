@@ -11,6 +11,9 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { AssignStudentsDialog } from "@/components/mentors/AssignStudentsDialog"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorFormDialog } from "@/components/mentors/MentorFormDialog"
+import { MentorGoalsSection } from "@/components/mentors/MentorGoalsSection"
+import { MentorMentoringHistory } from "@/components/mentors/MentorMentoringHistory"
+import { MentorMentoringSummary } from "@/components/mentors/MentorMentoringSummary"
 import { MentorPullRequestList } from "@/components/mentors/MentorPullRequestList"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -25,7 +28,7 @@ import {
 } from "@/components/ui/table"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
-import { loadMentorReviewProgress } from "@/services/mentor-workspace"
+import { loadMentorMentoringRecords, loadMentorReviewProgress } from "@/services/mentor-workspace"
 import {
   assignStudentsToMentor,
   getMentor,
@@ -61,12 +64,13 @@ export function MentorDetailPage() {
     if (!mentor) {
       throw new Error("Mentor not found.")
     }
-    const [students, unassigned, reviewProgress] = await Promise.all([
+    const [students, unassigned, reviewProgress, mentoringRecords] = await Promise.all([
       listAssignedStudents(mentor.id),
       listUnassignedStudents(),
       loadMentorReviewProgress(mentor.id),
+      loadMentorMentoringRecords(mentor.id),
     ])
-    return { mentor, students, unassigned, reviewProgress }
+    return { mentor, students, unassigned, reviewProgress, mentoringRecords }
   }, mentorId ?? "missing-mentor")
 
   async function handleSave(values: MentorFormValues) {
@@ -174,7 +178,7 @@ export function MentorDetailPage() {
     )
   }
 
-  const { mentor, students, unassigned, reviewProgress } = state.data
+  const { mentor, students, unassigned, reviewProgress, mentoringRecords } = state.data
 
   return (
     <div className="space-y-6">
@@ -328,6 +332,49 @@ export function MentorDetailPage() {
                 <MentorPullRequestList
                   pullRequests={entry.pullRequests}
                   sectionId={`student-prs-${entry.student.id}`}
+                />
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h3 className="text-lg font-medium">Mentoring records</h3>
+          <p className="text-sm text-muted-foreground">
+            Notes and goals written by this mentor. Records stay with the mentor who wrote them after a student is reassigned.
+          </p>
+        </div>
+        {mentoringRecords.length === 0 ? (
+          <EmptyState
+            title="No assigned students"
+            description="Assign students to inspect their mentoring notes and goals."
+          />
+        ) : (
+          mentoringRecords.map((entry) => (
+            <Card key={entry.student.id}>
+              <CardHeader>
+                <CardTitle>{mentorStudentDisplayName(entry.student)}</CardTitle>
+                <CardDescription>
+                  {entry.summary.totalNotes} notes, {entry.summary.totalGoals} goals, {entry.summary.overdueGoals} overdue.
+                  {entry.currentlyAssigned ? "" : " Previously assigned."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <MentorMentoringSummary summary={entry.summary} />
+                <MentorGoalsSection
+                  goals={entry.goals}
+                  mentorId={mentor.id}
+                  studentId={entry.student.id}
+                  sectionId={`student-goals-${entry.student.id}`}
+                />
+                <MentorMentoringHistory
+                  notes={entry.notes}
+                  mentorId={mentor.id}
+                  studentId={entry.student.id}
+                  authorName={mentor.full_name}
+                  sectionId={`student-notes-${entry.student.id}`}
                 />
               </CardContent>
             </Card>

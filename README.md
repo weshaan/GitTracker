@@ -102,6 +102,7 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    - `supabase/migrations/20261222190000_mentor_students.sql`
    - `supabase/migrations/20261222200000_mentor_workspace_rls.sql`
    - `supabase/migrations/20261222210000_mentor_pr_reviews.sql`
+   - `supabase/migrations/20261222220000_mentor_student_notes_goals.sql`
 
 5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
@@ -170,10 +171,12 @@ From `frontend/`:
 - Mentors can open `/mentor` and `/mentor/students/:studentId` for assigned students. Contribution records stay limited to those students through RLS.
 - Mentors mark stored pull requests reviewed or pending from the student workspace. Review status is independent of GitHub open, closed, or merged state, and every change is kept in review history.
 - Administrators can inspect mentor review progress from a mentor detail page.
+- Mentors record separate remarks, meeting notes, and goals for assigned students. Notes stay with the mentor who wrote them, including after a student is reassigned.
+- Administrators can inspect mentoring notes and goals from a mentor detail page.
 
 ## Database
 
-Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`. Student allocation adds `mentor_students`. Manual mentor review tracking adds `mentor_pr_reviews` and `mentor_pr_review_events`.
+Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`. Student allocation adds `mentor_students`. Manual mentor review tracking adds `mentor_pr_reviews` and `mentor_pr_review_events`. Mentoring records add `mentor_student_notes` and `mentor_student_goals`.
 
 `students.github_user_id` is the long-term GitHub identity because usernames can change.
 
