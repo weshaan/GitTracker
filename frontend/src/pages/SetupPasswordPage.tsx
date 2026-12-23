@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { AppBrand } from "@/components/layout/AppBrand"
 import { FullPageStatus } from "@/components/layout/FullPageStatus"
 import { useAuth } from "@/hooks/auth-context"
 import { homePathForRole } from "@/lib/auth-errors"
@@ -34,6 +35,7 @@ export function SetupPasswordPage() {
       <div className="flex min-h-svh items-center justify-center bg-muted/40 px-4">
         <Card className="w-full max-w-md">
           <CardHeader>
+            <AppBrand titleClassName="text-sm font-medium text-muted-foreground" />
             <CardTitle>Invitation required</CardTitle>
             <CardDescription>
               Open the invitation link from your email to set a password. If the link has expired,
@@ -83,6 +85,7 @@ export function SetupPasswordPage() {
     <div className="flex min-h-svh items-center justify-center bg-muted/40 px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
+          <AppBrand titleClassName="text-sm font-medium text-muted-foreground" />
           <CardTitle>Set your password</CardTitle>
           <CardDescription>
             Choose a password for your GitTracker account. Administrators never see this password.

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
 
+import { AppBrand } from "@/components/layout/AppBrand"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,6 +51,7 @@ export function LoginPage() {
     <div className="flex min-h-svh items-center justify-center bg-muted/40 px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
+          <AppBrand titleClassName="text-sm font-medium text-muted-foreground" />
           <CardTitle>Sign in</CardTitle>
           <CardDescription>
             Sign in with an authorized administrator or mentor account. Public

@@ -44,6 +44,8 @@ describe("LoginPage", () => {
       </MemoryRouter>,
     )
 
+    expect(screen.getByText("GitTracker v2.6")).toBeInTheDocument()
+    expect(document.querySelector('img[src="/favicon.svg"]')).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument()
     expect(screen.queryByText(/create account/i)).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /sign up/i })).not.toBeInTheDocument()

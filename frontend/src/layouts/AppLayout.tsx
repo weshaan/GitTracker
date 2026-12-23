@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 
 import { GsocModeToggle } from "@/components/gsoc/GsocModeToggle"
+import { AppBrand } from "@/components/layout/AppBrand"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -96,7 +97,9 @@ function Brand() {
   return (
     <div className="px-4 py-5">
       <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Admin</p>
-      <h1 className="mt-1 text-base font-semibold">Open Source Tracker</h1>
+      <h1 className="mt-2">
+        <AppBrand titleClassName="text-base" />
+      </h1>
     </div>
   )
 }
@@ -140,7 +143,9 @@ export function AppLayout() {
                 </SheetTrigger>
                 <SheetContent side="left" className="w-72 p-0">
                   <SheetHeader>
-                    <SheetTitle>Open Source Tracker</SheetTitle>
+                    <SheetTitle>
+                      <AppBrand titleClassName="text-base" />
+                    </SheetTitle>
                   </SheetHeader>
                   <NavItems onNavigate={() => setMobileOpen(false)} />
                 </SheetContent>

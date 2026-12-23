@@ -37,6 +37,9 @@ supabase/migrations/      Version-controlled SQL migrations
 .github/workflows/        Daily synchronization workflow
 .env.example              Frontend and sync environment template
 DEPLOYMENT.md             Exact Vercel and production procedure
+versions.md               Version index
+versions/version 1/       Version 1 notes, one file per commit
+versions/version 2/       Version 2 notes, one file per commit
 ```
 
 ## Prerequisites
