@@ -60,10 +60,21 @@ import { getLastSuccessfulSyncRun, getLatestSyncRun } from "@/services/sync"
 
 const PAGE_SIZE = 10
 
-export function DashboardPage() {
+type DashboardPageProps = {
+  audience?: "admin" | "mentor"
+  studentProfileBasePath?: string
+  studentsListPath?: string
+}
+
+export function DashboardPage({
+  audience = "admin",
+  studentProfileBasePath = "/students",
+  studentsListPath = "/students",
+}: DashboardPageProps) {
   const navigate = useNavigate()
   const { filters } = useFilters()
   const { gsocMode } = useGsocMode()
+  const isMentorView = audience === "mentor"
   const [search, setSearch] = useState("")
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all")
   const [activityFilter, setActivityFilter] = useState<"all" | "unsynced" | "sync_failed" | "none" | "low" | "moderate" | "high">("all")
@@ -78,8 +89,8 @@ export function DashboardPage() {
       listCohorts(),
       listStudents(),
       listRepositories(),
-      getLatestSyncRun(),
-      getLastSuccessfulSyncRun(),
+      isMentorView ? Promise.resolve(null) : getLatestSyncRun(),
+      isMentorView ? Promise.resolve(null) : getLastSuccessfulSyncRun(),
     ])
     const scoped = scopedStudents(students, filters)
     const studentIds = scoped.map((student) => student.id)
@@ -217,7 +228,7 @@ export function DashboardPage() {
       classification: null,
       gsocMode: false,
     }
-  }, queryKey)
+  }, `${queryKey}-${audience}`)
 
   const rows = useMemo(() => {
     if (!state.data) {
@@ -245,7 +256,10 @@ export function DashboardPage() {
   if (state.status === "loading") {
     return (
       <div className="space-y-6">
-        <PageHeader title="Dashboard" description="Loading contribution analytics from Supabase." />
+        <PageHeader
+          title={isMentorView ? "Overview" : "Dashboard"}
+          description="Loading contribution analytics from Supabase."
+        />
         <LoadingBlock rows={8} />
       </div>
     )
@@ -254,7 +268,10 @@ export function DashboardPage() {
   if (state.status === "error" || !state.data) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Dashboard" description="Monitor enrolled students and public GitHub activity." />
+        <PageHeader
+          title={isMentorView ? "Overview" : "Dashboard"}
+          description="Monitor enrolled students and public GitHub activity."
+        />
         <ErrorState message={state.error ?? "The dashboard query failed."} onRetry={state.reload} />
       </div>
     )
@@ -348,19 +365,23 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dashboard"
+        title={isMentorView ? "Overview" : "Dashboard"}
         description={
-          data.gsocMode
-            ? "GSoC mode shows activity in registered repositories and in every stored repository of a verified GitHub owner. Existing student and contribution records are reused."
-            : "Monitor publicly observable GitHub contributions for enrolled students. Metrics use UTC daily snapshots unless a repository filter requires record-level queries."
+          isMentorView
+            ? "Read-only cohort contribution activity. Mentors cannot change student records from this page."
+            : data.gsocMode
+              ? "GSoC mode shows activity in registered repositories and in every stored repository of a verified GitHub owner. Existing student and contribution records are reused."
+              : "Monitor publicly observable GitHub contributions for enrolled students. Metrics use UTC daily snapshots unless a repository filter requires record-level queries."
         }
         actions={
-          <Button
-            variant="outline"
-            onClick={() => downloadCsv("student-contribution-summaries.csv", studentSummaryCsv(rows))}
-          >
-            Export student summaries
-          </Button>
+          isMentorView ? undefined : (
+            <Button
+              variant="outline"
+              onClick={() => downloadCsv("student-contribution-summaries.csv", studentSummaryCsv(rows))}
+            >
+              Export student summaries
+            </Button>
+          )
         }
       />
 
@@ -383,8 +404,8 @@ export function DashboardPage() {
         <EmptyState
           title="No students enrolled"
           description="Add students before contribution analytics can be calculated."
-          actionLabel="Manage students"
-          onAction={() => navigate("/students")}
+          actionLabel={isMentorView ? "View students" : "Manage students"}
+          onAction={() => navigate(studentsListPath)}
         />
       ) : null}
 
@@ -521,12 +542,12 @@ export function DashboardPage() {
                     <TableRow
                       key={row.student.id}
                       className="cursor-pointer"
-                      onClick={() => navigate(`/students/${row.student.id}`)}
+                      onClick={() => navigate(`${studentProfileBasePath}/${row.student.id}`)}
                     >
                       <TableCell>{studentDisplayName(row.student)}</TableCell>
                       <TableCell>
                         <Link
-                          to={`/students/${row.student.id}`}
+                          to={`${studentProfileBasePath}/${row.student.id}`}
                           className="underline-offset-4 hover:underline"
                           onClick={(event) => event.stopPropagation()}
                         >
@@ -675,27 +696,29 @@ export function DashboardPage() {
         </Card>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Synchronization health</CardTitle>
-          <CardDescription>
-            Daily collection runs at 02:00 AM IST. Open the synchronization page for history, failed students, and manual retry instructions.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <p>Last successful sync: {data.lastSuccessfulSync ? formatUtcDateTime(data.lastSuccessfulSync.completed_at ?? data.lastSuccessfulSync.started_at) : "—"}</p>
-          <p>Last attempted sync: {data.latestSync ? formatUtcDateTime(data.latestSync.started_at) : "—"}</p>
-          <p>Current status: {data.latestSync?.status ?? "—"}</p>
-          <p>Successfully synchronized students: {data.latestSync ? data.latestSync.successful_students : "—"}</p>
-          <p>Failed students: {data.latestSync ? data.latestSync.failed_students : "—"}</p>
-          <p>Last sync duration: {data.latestSync ? formatSyncDuration(data.latestSync.started_at, data.latestSync.completed_at) : "—"}</p>
-          <div className="md:col-span-2 xl:col-span-3">
-            <Button variant="outline" onClick={() => navigate("/sync")}>
-              Open synchronization
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      {isMentorView ? null : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Synchronization health</CardTitle>
+            <CardDescription>
+              Daily collection runs at 02:00 AM IST. Open the synchronization page for history, failed students, and manual retry instructions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <p>Last successful sync: {data.lastSuccessfulSync ? formatUtcDateTime(data.lastSuccessfulSync.completed_at ?? data.lastSuccessfulSync.started_at) : "—"}</p>
+            <p>Last attempted sync: {data.latestSync ? formatUtcDateTime(data.latestSync.started_at) : "—"}</p>
+            <p>Current status: {data.latestSync?.status ?? "—"}</p>
+            <p>Successfully synchronized students: {data.latestSync ? data.latestSync.successful_students : "—"}</p>
+            <p>Failed students: {data.latestSync ? data.latestSync.failed_students : "—"}</p>
+            <p>Last sync duration: {data.latestSync ? formatSyncDuration(data.latestSync.started_at, data.latestSync.completed_at) : "—"}</p>
+            <div className="md:col-span-2 xl:col-span-3">
+              <Button variant="outline" onClick={() => navigate("/sync")}>
+                Open synchronization
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

@@ -48,18 +48,34 @@ import {
   unassignStudent,
 } from "@/services/mentors"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
+import { listRepositories } from "@/services/repositories"
 import { enrollStudent, importStudents, listStudents, updateStudent } from "@/services/students"
 import type { StudentWithRelations } from "@/types/database"
 import type { CsvPreviewRow } from "@/lib/enrollment"
 
 const PAGE_SIZE = 10
 
-export function StudentsPage() {
+type StudentsPageProps = {
+  readOnly?: boolean
+  title?: string
+  description?: string
+  profileBasePath?: string
+  gsocOrganizationsPath?: string
+}
+
+export function StudentsPage({
+  readOnly = false,
+  title = "Students",
+  description,
+  profileBasePath = "/students",
+  gsocOrganizationsPath = "/gsoc-organizations",
+}: StudentsPageProps) {
   const navigate = useNavigate()
   const { filters } = useFilters()
   const { gsocMode } = useGsocMode()
   const [search, setSearch] = useState("")
   const [cohortId, setCohortId] = useState("all")
+  const [organization, setOrganization] = useState("all")
   const [activeFilter, setActiveFilter] = useState<"all" | "active" | "inactive">("all")
   const [activityFilter, setActivityFilter] = useState<"all" | "unsynced" | "sync_failed" | "none" | "low" | "moderate" | "high">("all")
   const [sortKey, setSortKey] = useState<StudentSortKey>("name")
@@ -84,21 +100,28 @@ export function StudentsPage() {
   const [actionError, setActionError] = useState<string | null>(null)
 
   const state = useAsync(async () => {
-    const [cohorts, students, mentors, assignments] = await Promise.all([
+    const [cohorts, students, mentors, assignments, repositories] = await Promise.all([
       listCohorts(),
       listStudents(),
-      listMentors(),
-      listActiveAssignments(),
+      readOnly ? Promise.resolve([]) : listMentors(),
+      readOnly ? Promise.resolve([]) : listActiveAssignments(),
+      listRepositories(),
     ])
     const studentIds = students.map((student) => student.id)
     const mentorByStudentId = new Map(
       assignments.map((assignment) => [assignment.student_id, assignment.mentors]),
     )
-    if (gsocMode) {
-      const classification = await loadGsocClassification()
+    const organizationRepositoryIds =
+      organization === "all"
+        ? undefined
+        : repositories.filter((repository) => repository.owner === organization).map((repository) => repository.id)
+    if (gsocMode || organization !== "all") {
+      const classification = gsocMode ? await loadGsocClassification() : null
       const records = await listContributionRecords({
         studentIds,
-        repositoryIds: scopedRepositoryIds(true, classification, "all"),
+        repositoryIds: gsocMode
+          ? scopedRepositoryIds(true, classification, "all")
+          : organizationRepositoryIds,
         range: filters.dateRange,
       })
       return {
@@ -106,11 +129,12 @@ export function StudentsPage() {
         students,
         mentors,
         mentorByStudentId,
+        repositories,
         snapshots: [],
         lifetimeSnapshots: [],
         records,
         classification,
-        gsocMode: true,
+        gsocMode,
       }
     }
     const [snapshots, lifetimeSnapshots] = await Promise.all([
@@ -122,19 +146,20 @@ export function StudentsPage() {
       students,
       mentors,
       mentorByStudentId,
+      repositories,
       snapshots,
       lifetimeSnapshots,
       records: null,
       classification: null,
       gsocMode: false,
     }
-  }, `${gsocMode}-${filters.dateRange.preset}-${filters.dateRange.start ?? ""}-${filters.dateRange.end ?? ""}`)
+  }, `${gsocMode}-${readOnly}-${organization}-${filters.dateRange.preset}-${filters.dateRange.start ?? ""}-${filters.dateRange.end ?? ""}`)
 
   const rows = useMemo(() => {
     if (!state.data) {
       return []
     }
-    const built = state.data.gsocMode && state.data.records
+    const built = state.data.records
       ? buildStudentActivityRowsFromRecords(state.data.students, state.data.records)
       : buildStudentActivityRows(state.data.students, state.data.snapshots, state.data.lifetimeSnapshots)
     return sortStudentRows(
@@ -260,7 +285,7 @@ export function StudentsPage() {
   if (state.status === "loading") {
     return (
       <div className="space-y-6">
-        <PageHeader title="Students" description="Loading enrolled students." />
+        <PageHeader title={title} description="Loading enrolled students." />
         <LoadingBlock />
       </div>
     )
@@ -269,7 +294,10 @@ export function StudentsPage() {
   if (state.status === "error" || !state.data) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Students" description="Manage enrolled students and GitHub identities." />
+        <PageHeader
+          title={title}
+          description={description ?? "Manage enrolled students and GitHub identities."}
+        />
         <ErrorState message={state.error ?? "Unable to load students."} onRetry={state.reload} />
       </div>
     )
@@ -281,34 +309,37 @@ export function StudentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Students"
+        title={title}
         description={
-          state.data.gsocMode
+          description ??
+          (state.data.gsocMode
             ? "Enroll, edit, and review students. Contribution summaries show GSoC-classified activity in the current dashboard date range."
-            : "Enroll, edit, and review students. Contribution summaries use the current dashboard date range."
+            : "Enroll, edit, and review students. Contribution summaries use the current dashboard date range.")
         }
         actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setImportResult(null)
-                setImportOpen(true)
-              }}
-            >
-              Import CSV
-            </Button>
-            <Button
-              onClick={() => {
-                setFormMode("create")
-                setEditing(null)
-                setFormError(null)
-                setFormOpen(true)
-              }}
-            >
-              Add student
-            </Button>
-          </>
+          readOnly ? undefined : (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setImportResult(null)
+                  setImportOpen(true)
+                }}
+              >
+                Import CSV
+              </Button>
+              <Button
+                onClick={() => {
+                  setFormMode("create")
+                  setEditing(null)
+                  setFormError(null)
+                  setFormOpen(true)
+                }}
+              >
+                Add student
+              </Button>
+            </>
+          )
         }
       />
 
@@ -331,6 +362,8 @@ export function StudentsPage() {
           registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
           verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
           repositoryCount={state.data.classification.gsocRepositories.length}
+          organizationsPath={gsocOrganizationsPath}
+          actionLabel={readOnly ? "View GSoC organisations" : "Manage GSoC organisations"}
         />
       ) : null}
 
@@ -338,8 +371,8 @@ export function StudentsPage() {
         <EmptyState
           title="No cohort selected"
           description="Create a cohort before students can be enrolled."
-          actionLabel="Manage cohorts"
-          onAction={() => navigate("/cohorts")}
+          actionLabel={readOnly ? undefined : "Manage cohorts"}
+          onAction={readOnly ? undefined : () => navigate("/cohorts")}
         />
       ) : null}
 
@@ -365,6 +398,20 @@ export function StudentsPage() {
           options={[
             { value: "all", label: "All cohorts" },
             ...state.data.cohorts.map((cohort) => ({ value: cohort.id, label: cohort.name })),
+          ]}
+        />
+        <FilterSelect
+          label="Organization"
+          value={organization}
+          onChange={(value) => {
+            setOrganization(value)
+            setPage(1)
+          }}
+          options={[
+            { value: "all", label: "All organizations" },
+            ...[...new Set(state.data.repositories.map((repository) => repository.owner))]
+              .sort((left, right) => left.localeCompare(right))
+              .map((owner) => ({ value: owner, label: owner })),
           ]}
         />
         <FilterSelect
@@ -413,7 +460,11 @@ export function StudentsPage() {
       {state.data.students.length === 0 ? (
         <EmptyState
           title="No students enrolled"
-          description="Add a student by name and GitHub username, or import a CSV file."
+          description={
+            readOnly
+              ? "No students are enrolled in the cohort yet."
+              : "Add a student by name and GitHub username, or import a CSV file."
+          }
         />
       ) : rows.length === 0 ? (
         <EmptyState title="No matching students" description="Adjust search or filters." />
@@ -425,7 +476,7 @@ export function StudentsPage() {
                 <TableHead>Student</TableHead>
                 <TableHead>GitHub username</TableHead>
                 <TableHead>Cohort</TableHead>
-                <TableHead>Mentor</TableHead>
+                {readOnly ? null : <TableHead>Mentor</TableHead>}
                 <TableHead>Enrolled</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>PRs</TableHead>
@@ -441,7 +492,7 @@ export function StudentsPage() {
                     <button
                       type="button"
                       className="flex items-center gap-2 text-left"
-                      onClick={() => navigate(`/students/${row.student.id}`)}
+                      onClick={() => navigate(`${profileBasePath}/${row.student.id}`)}
                     >
                       {row.student.avatar_url ? (
                         <img
@@ -459,9 +510,11 @@ export function StudentsPage() {
                   </TableCell>
                   <TableCell>{row.student.github_username}</TableCell>
                   <TableCell>{row.student.cohorts?.name ?? "—"}</TableCell>
-                  <TableCell>
-                    {mentorByStudentId.get(row.student.id)?.full_name ?? "Unassigned"}
-                  </TableCell>
+                  {readOnly ? null : (
+                    <TableCell>
+                      {mentorByStudentId.get(row.student.id)?.full_name ?? "Unassigned"}
+                    </TableCell>
+                  )}
                   <TableCell>{formatUtcDate(row.student.enrolled_at)}</TableCell>
                   <TableCell>
                     <ActiveBadge active={row.student.is_active} />
@@ -472,42 +525,52 @@ export function StudentsPage() {
                     <StatusBadge status={row.status} />
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap justify-end gap-2">
+                    {readOnly ? (
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => {
-                          setAssignError(null)
-                          setAssignStudent(row.student)
-                        }}
+                        onClick={() => navigate(`${profileBasePath}/${row.student.id}`)}
                       >
-                        {mentorByStudentId.get(row.student.id) ? "Change mentor" : "Assign mentor"}
+                        Open profile
                       </Button>
-                      {mentorByStudentId.get(row.student.id) ? (
+                    ) : (
+                      <div className="flex flex-wrap justify-end gap-2">
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => {
-                            setActionError(null)
-                            setRemoveStudent(row.student)
+                            setAssignError(null)
+                            setAssignStudent(row.student)
                           }}
                         >
-                          Remove mentor
+                          {mentorByStudentId.get(row.student.id) ? "Change mentor" : "Assign mentor"}
                         </Button>
-                      ) : null}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setFormMode("edit")
-                          setEditing(row.student)
-                          setFormError(null)
-                          setFormOpen(true)
-                        }}
-                      >
-                        Edit
-                      </Button>
-                    </div>
+                        {mentorByStudentId.get(row.student.id) ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setActionError(null)
+                              setRemoveStudent(row.student)
+                            }}
+                          >
+                            Remove mentor
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setFormMode("edit")
+                            setEditing(row.student)
+                            setFormError(null)
+                            setFormOpen(true)
+                          }}
+                        >
+                          Edit
+                        </Button>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -517,6 +580,8 @@ export function StudentsPage() {
         </>
       )}
 
+      {readOnly ? null : (
+      <>
       <StudentFormDialog
         open={formOpen}
         mode={formMode}
@@ -569,6 +634,8 @@ export function StudentsPage() {
         }}
         onConfirm={handleRemoveMentor}
       />
+      </>
+      )}
     </div>
   )
 }

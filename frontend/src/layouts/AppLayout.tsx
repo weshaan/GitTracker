@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   RefreshCw,
+  Shield,
   UserRound,
   Users,
 } from "lucide-react"
@@ -26,41 +27,67 @@ import { FilterProvider } from "@/hooks/FilterProvider"
 import { GsocModeProvider } from "@/hooks/GsocModeProvider"
 import { useAuth } from "@/hooks/auth-context"
 
-const navItems = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
+const primaryNavItems = [
+  { to: "/", label: "Overview", icon: LayoutDashboard },
   { to: "/students", label: "Students", icon: Users },
   { to: "/mentors", label: "Mentors", icon: UserRound },
+]
+
+const administrationNavItems = [
+  { to: "/admins", label: "Admins", icon: Shield },
   { to: "/cohorts", label: "Cohorts", icon: FolderKanban },
   { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/gsoc-organizations", label: "GSoC organisations", icon: Building2 },
   { to: "/sync", label: "Sync", icon: RefreshCw },
 ]
 
+function NavLinkItem({
+  to,
+  label,
+  icon: Icon,
+  onNavigate,
+}: {
+  to: string
+  label: string
+  icon: typeof LayoutDashboard
+  onNavigate?: () => void
+}) {
+  return (
+    <NavLink
+      to={to}
+      end={to === "/"}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        [
+          "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+          isActive
+            ? "bg-sidebar-accent text-sidebar-accent-foreground"
+            : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
+        ].join(" ")
+      }
+    >
+      <Icon className="size-4" />
+      {label}
+    </NavLink>
+  )
+}
+
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <nav className="flex flex-1 flex-col gap-1 p-3">
-      {navItems.map((item) => {
-        const Icon = item.icon
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === "/"}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              [
-                "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
-                isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                  : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
-              ].join(" ")
-            }
-          >
-            <Icon className="size-4" />
-            {item.label}
-          </NavLink>
-        )
-      })}
+    <nav className="flex flex-1 flex-col gap-4 p-3">
+      <div className="flex flex-col gap-1">
+        {primaryNavItems.map((item) => (
+          <NavLinkItem key={item.to} {...item} onNavigate={onNavigate} />
+        ))}
+      </div>
+      <div className="flex flex-col gap-1">
+        <p className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          Administration
+        </p>
+        {administrationNavItems.map((item) => (
+          <NavLinkItem key={item.to} {...item} onNavigate={onNavigate} />
+        ))}
+      </div>
     </nav>
   )
 }
@@ -120,7 +147,7 @@ export function AppLayout() {
               </Sheet>
               <div>
                 <p className="text-sm font-medium">Administrator console</p>
-                <p className="text-xs text-muted-foreground">Public GitHub contribution tracking</p>
+                <p className="text-xs text-muted-foreground">Cohort activity and account management</p>
               </div>
             </div>
             <div className="flex items-center gap-3">

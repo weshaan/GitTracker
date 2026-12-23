@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
 
   const { data: admin, error: adminError } = await userClient
     .from("admins")
-    .select("user_id")
+    .select("user_id, is_active")
     .eq("user_id", user.id)
     .maybeSingle()
 
@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
     return jsonResponse(500, { error: "Unable to verify administrator access." })
   }
 
-  if (!admin) {
+  if (!admin || admin.is_active === false) {
     return jsonResponse(403, { error: "Only administrators can provision mentor accounts." })
   }
 

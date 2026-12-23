@@ -1,6 +1,7 @@
 import type { Session, User } from "@supabase/supabase-js"
 
 import {
+  getInactiveAdminMessage,
   getInactiveMentorMessage,
   getNotAuthorizedMessage,
   mapAuthError,
@@ -31,7 +32,7 @@ export async function fetchAdminRecord(userId: string): Promise<AdminRecord | nu
   const client = requireSupabase()
   const { data, error } = await client
     .from("admins")
-    .select("user_id, email")
+    .select("user_id, email, full_name, is_active, created_at")
     .eq("user_id", userId)
     .maybeSingle()
 
@@ -60,6 +61,9 @@ export async function fetchMentorRecord(userId: string): Promise<MentorRecord | 
 export async function resolveAccess(userId: string): Promise<AccessRecord | null> {
   const admin = await fetchAdminRecord(userId)
   if (admin) {
+    if (admin.is_active === false) {
+      throw new AuthError(getInactiveAdminMessage())
+    }
     return { role: "admin", admin, mentor: null }
   }
 

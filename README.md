@@ -103,6 +103,8 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    - `supabase/migrations/20261222200000_mentor_workspace_rls.sql`
    - `supabase/migrations/20261222210000_mentor_pr_reviews.sql`
    - `supabase/migrations/20261222220000_mentor_student_notes_goals.sql`
+   - `supabase/migrations/20261223120000_phase7_role_dashboards.sql`
+   - `supabase/migrations/20261223130000_phase7_active_admin_rpcs.sql`
 
 5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
@@ -113,7 +115,7 @@ DEPLOYMENT.md             Exact Vercel and production procedure
    VALUES ('paste-auth-user-uuid', 'admin@example.com');
    ```
 
-7. After the administrator can sign in, create the first mentor from `/mentors`. The `provision-mentor` Edge Function must already be deployed, Auth email delivery must be configured, and `/setup-password` must be listed in the Auth redirect URLs. The invited mentor sets their own password and then signs in at `/login`.
+7. After the administrator can sign in, create the first mentor from `/mentors`. Additional administrators can be invited from `/admins`. The `provision-mentor` and `manage-admins` Edge Functions must already be deployed, Auth email delivery must be configured, and `/setup-password` must be listed in the Auth redirect URLs. Invited users set their own password and then sign in at `/login`.
 
 8. Install and run the frontend:
 
@@ -169,8 +171,8 @@ From `frontend/`:
 - Mentor accounts are created only through the `provision-mentor` Edge Function. Mentors cannot create administrator accounts or change their own role.
 - Administrators invite mentors from `/mentors`. The function sends an email invitation so the mentor sets their own password at `/setup-password`. Permanent passwords are never shown to administrators.
 - Administrators assign students to mentors from `/mentors`, a mentor detail page, or student management. A student can have only one active primary mentor. Removing or changing an assignment keeps the previous row as history.
-- Mentors can read only their own profile and the students currently assigned to them.
-- Mentors can open `/mentor` and `/mentor/students/:studentId` for assigned students. Contribution records stay limited to those students through RLS.
+- Mentors can read cohort student activity and GSoC organisation mapping. Mentoring writes stay limited to currently assigned students.
+- Mentors open `/mentor` for assigned-student reviews and goals, `/mentor/activity` for cohort student activity, `/mentor/students` for the assigned-student grid, and `/mentor/gsoc-organizations` for the read-only GSoC organisation list. GSoC mode is available in the mentor header.
 - Mentors mark stored pull requests reviewed or pending from the student workspace. Review status is independent of GitHub open, closed, or merged state, and every change is kept in review history.
 - Administrators can inspect mentor review progress from a mentor detail page.
 - Mentors record separate remarks, meeting notes, and goals for assigned students. Notes stay with the mentor who wrote them, including after a student is reassigned.

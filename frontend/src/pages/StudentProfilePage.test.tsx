@@ -35,8 +35,16 @@ vi.mock("@/services/gsoc-scope", () => ({
   loadGsocClassification: vi.fn(),
   scopedRepositoryIds: vi.fn(),
 }))
+vi.mock("@/hooks/auth-context", () => ({
+  useAuth: () => ({
+    mentor: null,
+    isAdmin: true,
+    isMentor: false,
+  }),
+}))
 vi.mock("@/services/mentors", () => ({
   getActiveAssignmentForStudent: vi.fn(),
+  listAssignedStudents: vi.fn(),
   listMentors: vi.fn(),
   assignStudentsToMentor: vi.fn(),
   unassignStudent: vi.fn(),
@@ -55,7 +63,7 @@ import {
 } from "@/services/contributions"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
-import { getActiveAssignmentForStudent, listMentors } from "@/services/mentors"
+import { getActiveAssignmentForStudent, listAssignedStudents, listMentors } from "@/services/mentors"
 import { getStudent, listStudents } from "@/services/students"
 
 describe("student profile data loading", () => {
@@ -78,6 +86,7 @@ describe("student profile data loading", () => {
       reviews: [],
     })
     vi.mocked(listMentors).mockResolvedValue([])
+    vi.mocked(listAssignedStudents).mockResolvedValue([])
     vi.mocked(getActiveAssignmentForStudent).mockResolvedValue(null)
   })
 

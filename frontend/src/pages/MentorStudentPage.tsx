@@ -63,7 +63,7 @@ export function MentorStudentPage() {
     return (
       <div className="space-y-4">
         <Button variant="outline" asChild>
-          <Link to="/mentor">Back to dashboard</Link>
+          <Link to="/mentor/students">Back to My Students</Link>
         </Button>
         <EmptyState
           title="Student not available"
@@ -80,10 +80,10 @@ export function MentorStudentPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <PageHeader
           title={displayName}
-          description="Mentor workspace for this assigned student."
+          description="Student profile with activity, pull request reviews, goals, and notes."
         />
         <Button variant="outline" asChild>
-          <Link to="/mentor">Back to dashboard</Link>
+          <Link to="/mentor/students">Back to My Students</Link>
         </Button>
       </div>
 

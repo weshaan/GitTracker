@@ -46,7 +46,7 @@ import type { GsocOrganization, GsocRepository } from "@/types/database"
 
 const PAGE_SIZE = 12
 
-export function GsocOrganizationsPage() {
+export function GsocOrganizationsPage({ readOnly = false }: { readOnly?: boolean }) {
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -205,7 +205,14 @@ export function GsocOrganizationsPage() {
   if (state.status === "error" || !state.data) {
     return (
       <div className="space-y-6">
-        <PageHeader title="GSoC organisations" description="Import GSoC organisations and register repositories." />
+        <PageHeader
+          title="GSoC organisations"
+          description={
+            readOnly
+              ? "Registered GSoC organisations, repositories, and verified GitHub owners."
+              : "Import GSoC organisations and register repositories."
+          }
+        />
         <ErrorState message={state.error ?? "Unable to load GSoC organisations."} onRetry={state.reload} />
       </div>
     )
@@ -227,16 +234,22 @@ export function GsocOrganizationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="GSoC organisations"
-        description="Import organisations that participated in GSoC from 2022 to 2026, then register exact repositories or verify GitHub owners."
+        description={
+          readOnly
+            ? "View organisations that participated in GSoC from 2022 to 2026, including registered repositories and verified GitHub owners."
+            : "Import organisations that participated in GSoC from 2022 to 2026, then register exact repositories or verify GitHub owners."
+        }
         actions={
-          <Button onClick={() => void handlePreviewImport()} disabled={importing}>
-            {importing ? "Fetching archive…" : "Import from GSoC API"}
-          </Button>
+          readOnly ? undefined : (
+            <Button onClick={() => void handlePreviewImport()} disabled={importing}>
+              {importing ? "Fetching archive…" : "Import from GSoC API"}
+            </Button>
+          )
         }
       />
 
-      {importError ? <ErrorState message={importError} onRetry={() => void handlePreviewImport()} /> : null}
-      {importSummary ? <p className="text-sm text-muted-foreground">{importSummary}</p> : null}
+      {readOnly ? null : importError ? <ErrorState message={importError} onRetry={() => void handlePreviewImport()} /> : null}
+      {readOnly || !importSummary ? null : <p className="text-sm text-muted-foreground">{importSummary}</p>}
 
       <p className="text-sm text-muted-foreground">
         {state.data.length} imported organisation{state.data.length === 1 ? "" : "s"} · {registeredCount} registered
@@ -260,7 +273,11 @@ export function GsocOrganizationsPage() {
       {state.data.length === 0 ? (
         <EmptyState
           title="No organisations imported"
-          description="Import 2022–2026 organisations from the GSoC Organizations API. Nothing is saved until you confirm the preview."
+          description={
+            readOnly
+              ? "An administrator has not imported GSoC organisations yet."
+              : "Import 2022–2026 organisations from the GSoC Organizations API. Nothing is saved until you confirm the preview."
+          }
         />
       ) : filtered.length === 0 ? (
         <EmptyState title="No matching organisations" description="Adjust the search to see imported organisations." />
@@ -301,7 +318,7 @@ export function GsocOrganizationsPage() {
                     </TableCell>
                     <TableCell>
                       <Button variant="outline" size="sm" onClick={() => openEditor(organization)}>
-                        Manage
+                        {readOnly ? "View" : "Manage"}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -313,6 +330,7 @@ export function GsocOrganizationsPage() {
         </>
       )}
 
+      {readOnly ? null : (
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent className="max-h-[85vh] overflow-auto sm:max-w-3xl">
           <DialogHeader>
@@ -356,14 +374,16 @@ export function GsocOrganizationsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      )}
 
       <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="max-h-[85vh] overflow-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing?.name ?? "GSoC repositories"}</DialogTitle>
             <DialogDescription>
-              Register exact GitHub repositories, or verify a GitHub owner so every stored repository of that owner
-              counts as GSoC.
+              {readOnly
+                ? "Registered GitHub repositories and verified owners for this organisation."
+                : "Register exact GitHub repositories, or verify a GitHub owner so every stored repository of that owner counts as GSoC."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -386,30 +406,34 @@ export function GsocOrganizationsPage() {
                   {repository.source_project ? (
                     <span className="max-w-xs truncate text-xs text-muted-foreground">{repository.source_project}</span>
                   ) : null}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void handleRemoveRepository(repository)}
-                    disabled={savingRepository}
-                  >
-                    Remove
-                  </Button>
+                  {readOnly ? null : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void handleRemoveRepository(repository)}
+                      disabled={savingRepository}
+                    >
+                      Remove
+                    </Button>
+                  )}
                 </div>
               ))
             )}
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                Add repository
-                <Input
-                  value={newRepository}
-                  onChange={(event) => setNewRepository(event.target.value)}
-                  placeholder="owner/repository or GitHub URL"
-                />
-              </label>
-              <Button variant="outline" onClick={() => void handleAddRepository()} disabled={savingRepository}>
-                Add repository
-              </Button>
-            </div>
+            {readOnly ? null : (
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                  Add repository
+                  <Input
+                    value={newRepository}
+                    onChange={(event) => setNewRepository(event.target.value)}
+                    placeholder="owner/repository or GitHub URL"
+                  />
+                </label>
+                <Button variant="outline" onClick={() => void handleAddRepository()} disabled={savingRepository}>
+                  Add repository
+                </Button>
+              </div>
+            )}
             <div className="space-y-2 border-t pt-3">
               <p className="text-sm font-medium">Verified owners</p>
               <p className="text-xs text-muted-foreground">
@@ -423,30 +447,34 @@ export function GsocOrganizationsPage() {
                   <div key={owner} className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{owner}</span>
                     <Badge>Verified</Badge>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void handleRemoveOwner(owner)}
-                      disabled={savingRepository}
-                    >
-                      Remove
-                    </Button>
+                    {readOnly ? null : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleRemoveOwner(owner)}
+                        disabled={savingRepository}
+                      >
+                        Remove
+                      </Button>
+                    )}
                   </div>
                 ))
               )}
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                  Verify GitHub owner
-                  <Input
-                    value={newOwner}
-                    onChange={(event) => setNewOwner(event.target.value)}
-                    placeholder="owner or GitHub URL"
-                  />
-                </label>
-                <Button variant="outline" onClick={() => void handleAddOwner()} disabled={savingRepository}>
-                  Verify owner
-                </Button>
-              </div>
+              {readOnly ? null : (
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                    Verify GitHub owner
+                    <Input
+                      value={newOwner}
+                      onChange={(event) => setNewOwner(event.target.value)}
+                      placeholder="owner or GitHub URL"
+                    />
+                  </label>
+                  <Button variant="outline" onClick={() => void handleAddOwner()} disabled={savingRepository}>
+                    Verify owner
+                  </Button>
+                </div>
+              )}
             </div>
             {repositoryError ? <p className="text-sm text-destructive">{repositoryError}</p> : null}
           </div>

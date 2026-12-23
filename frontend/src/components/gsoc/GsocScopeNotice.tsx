@@ -8,11 +8,15 @@ export function GsocScopeNotice({
   registeredRepositoryCount,
   verifiedOwnerCount,
   repositoryCount,
+  organizationsPath = "/gsoc-organizations",
+  actionLabel = "Manage GSoC organisations",
 }: {
   organizationCount: number
   registeredRepositoryCount: number
   verifiedOwnerCount: number
   repositoryCount: number
+  organizationsPath?: string
+  actionLabel?: string
 }) {
   const navigate = useNavigate()
 
@@ -21,8 +25,8 @@ export function GsocScopeNotice({
       <EmptyState
         title="No GSoC organisations imported"
         description="Import organisations from the GSoC archive, then register repositories or verify GitHub owners."
-        actionLabel="Manage GSoC organisations"
-        onAction={() => navigate("/gsoc-organizations")}
+        actionLabel={actionLabel}
+        onAction={() => navigate(organizationsPath)}
       />
     )
   }
@@ -32,8 +36,8 @@ export function GsocScopeNotice({
       <EmptyState
         title="No GSoC repositories or verified owners"
         description="GSoC mode counts exact registered repositories, plus every stored repository of a verified GitHub owner."
-        actionLabel="Manage GSoC organisations"
-        onAction={() => navigate("/gsoc-organizations")}
+        actionLabel={actionLabel}
+        onAction={() => navigate(organizationsPath)}
       />
     )
   }

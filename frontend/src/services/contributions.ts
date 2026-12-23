@@ -463,6 +463,52 @@ export async function countStudentPullRequestStates(
   return { open, merged, closed }
 }
 
+export async function countCohortPullRequestStates(studentIds: string[]): Promise<{
+  open: number
+  merged: number
+  closed: number
+}> {
+  if (studentIds.length === 0) {
+    return { open: 0, merged: 0, closed: 0 }
+  }
+
+  const client = requireSupabase()
+
+  async function countMatching(
+    ids: string[],
+    isMerged: boolean,
+    state?: string,
+  ): Promise<number> {
+    let query = client
+      .from("pull_requests")
+      .select("id", { count: "exact", head: true })
+      .in("student_id", ids)
+      .eq("is_merged", isMerged)
+    if (state) {
+      query = query.eq("state", state)
+    }
+    const { count, error } = await query
+    throwIfError(error, "Unable to count pull requests.")
+    return count ?? 0
+  }
+
+  let open = 0
+  let merged = 0
+  let closed = 0
+  for (const ids of chunkIds(studentIds)) {
+    const [chunkOpen, chunkMerged, chunkClosed] = await Promise.all([
+      countMatching(ids, false, "open"),
+      countMatching(ids, true),
+      countMatching(ids, false, "closed"),
+    ])
+    open += chunkOpen
+    merged += chunkMerged
+    closed += chunkClosed
+  }
+
+  return { open, merged, closed }
+}
+
 export async function listContributedRepositories(studentId: string): Promise<Repository[]> {
   const client = requireSupabase()
   const [prs, issues, commits] = await Promise.all([

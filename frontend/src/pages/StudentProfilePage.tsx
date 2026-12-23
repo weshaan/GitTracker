@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAuth } from "@/hooks/auth-context"
 import { useFilters } from "@/hooks/filter-context"
 import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
@@ -61,6 +62,7 @@ import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-sco
 import {
   assignStudentsToMentor,
   getActiveAssignmentForStudent,
+  listAssignedStudents,
   listMentors,
   unassignStudent,
 } from "@/services/mentors"
@@ -69,6 +71,12 @@ import { listSnapshots } from "@/services/snapshots"
 import { getStudent, listStudents } from "@/services/students"
 
 const PAGE_SIZE = 10
+
+type StudentProfilePageProps = {
+  readOnly?: boolean
+  listPath?: string
+  gsocOrganizationsPath?: string
+}
 
 function recordsHaveNoActivity(records: {
   pullRequests: unknown[]
@@ -81,10 +89,15 @@ function recordsHaveNoActivity(records: {
   )
 }
 
-export function StudentProfilePage() {
+export function StudentProfilePage({
+  readOnly = false,
+  listPath = "/students",
+  gsocOrganizationsPath = "/gsoc-organizations",
+}: StudentProfilePageProps) {
   const { studentId } = useParams()
   const { filters } = useFilters()
   const { gsocMode } = useGsocMode()
+  const { mentor } = useAuth()
   const [prFilter, setPrFilter] = useState<"all" | "open" | "merged" | "closed">("all")
   const [prPage, setPrPage] = useState(1)
   const [issuePage, setIssuePage] = useState(1)
@@ -125,11 +138,12 @@ export function StudentProfilePage() {
       pullRequestCounts,
       contributed,
       records,
+      assignedStudents,
     ] = await Promise.all([
       listCohorts(),
       listStudents(),
-      listMentors(),
-      getActiveAssignmentForStudent(student.id),
+      readOnly ? Promise.resolve([]) : listMentors(),
+      readOnly ? Promise.resolve(null) : getActiveAssignmentForStudent(student.id),
       listRepositories(),
       gsocMode ? Promise.resolve([]) : listSnapshots({ range, studentIds: [student.id] }),
       listPullRequests({
@@ -176,6 +190,7 @@ export function StudentProfilePage() {
             range,
           })
         : Promise.resolve(null),
+      readOnly && mentor?.id ? listAssignedStudents(mentor.id) : Promise.resolve([]),
     ])
 
     const rules = classification
@@ -203,8 +218,9 @@ export function StudentProfilePage() {
       records,
       classification,
       gsocMode,
+      assignedToCurrentMentor: assignedStudents.some((assigned) => assigned.id === student.id),
     }
-  }, `${studentId}-${gsocMode}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
+  }, `${studentId}-${readOnly}-${mentor?.id ?? ""}-${gsocMode}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
 
   if (state.status === "loading") {
     return (
@@ -225,7 +241,7 @@ export function StudentProfilePage() {
           onRetry={state.reload}
         />
         <Button asChild variant="outline">
-          <Link to="/students">Back to students</Link>
+          <Link to={listPath}>Back to students</Link>
         </Button>
       </div>
     )
@@ -284,39 +300,47 @@ export function StudentProfilePage() {
             : "Public GitHub contribution history for this enrolled student."
         }
         actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setAssignError(null)
-                setAssignOpen(true)
-              }}
-            >
-              {assignment ? "Change mentor" : "Assign mentor"}
-            </Button>
-            {assignment ? (
+          readOnly ? (
+            state.data.assignedToCurrentMentor ? (
+              <Button asChild variant="outline">
+                <Link to={`/mentor/students/${student.id}`}>Open mentoring workspace</Link>
+              </Button>
+            ) : undefined
+          ) : (
+            <>
               <Button
                 variant="outline"
                 onClick={() => {
-                  setActionError(null)
-                  setRemoveOpen(true)
+                  setAssignError(null)
+                  setAssignOpen(true)
                 }}
               >
-                Remove mentor
+                {assignment ? "Change mentor" : "Assign mentor"}
               </Button>
-            ) : null}
-            <Button
-              variant="outline"
-              onClick={() =>
-                downloadCsv(
-                  `${student.github_username}-report.csv`,
-                  studentReportCsv(student, state.data!.snapshots),
-                )
-              }
-            >
-              Export student report
-            </Button>
-          </>
+              {assignment ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setActionError(null)
+                    setRemoveOpen(true)
+                  }}
+                >
+                  Remove mentor
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    `${student.github_username}-report.csv`,
+                    studentReportCsv(student, state.data!.snapshots),
+                  )
+                }
+              >
+                Export student report
+              </Button>
+            </>
+          )
         }
       />
 
@@ -347,6 +371,8 @@ export function StudentProfilePage() {
           registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
           verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
           repositoryCount={state.data.classification.gsocRepositories.length}
+          organizationsPath={gsocOrganizationsPath}
+          actionLabel={readOnly ? "View GSoC organisations" : "Manage GSoC organisations"}
         />
       ) : null}
 
@@ -368,9 +394,11 @@ export function StudentProfilePage() {
               @{student.github_username} · {student.cohorts?.name ?? "No cohort"} · enrolled{" "}
               {formatUtcDate(student.enrolled_at)}
             </p>
-            <p className="text-sm text-muted-foreground">
-              Mentor: {assignment?.mentors?.full_name ?? "Unassigned"}
-            </p>
+            {readOnly ? null : (
+              <p className="text-sm text-muted-foreground">
+                Mentor: {assignment?.mentors?.full_name ?? "Unassigned"}
+              </p>
+            )}
             <a href={profileUrl} target="_blank" rel="noreferrer" className="text-sm underline-offset-4 hover:underline">
               GitHub profile
             </a>
@@ -458,24 +486,26 @@ export function StudentProfilePage() {
                 { value: "closed", label: "Closed" },
               ]}
             />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void listAllPullRequests({
-                  studentIds: [student.id],
-                  repositoryId: filters.repositoryId,
-                  repositoryIds: state.data!.gsocMode
-                    ? scopedRepositoryIds(true, state.data!.classification, filters.repositoryId)
-                    : undefined,
-                  range: filters.dateRange,
-                }).then((rows) =>
-                  downloadCsv(`${student.github_username}-pull-requests.csv`, pullRequestHistoryCsv(rows, [student])),
-                )
-              }}
-            >
-              Export PRs
-            </Button>
+            {readOnly ? null : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void listAllPullRequests({
+                    studentIds: [student.id],
+                    repositoryId: filters.repositoryId,
+                    repositoryIds: state.data!.gsocMode
+                      ? scopedRepositoryIds(true, state.data!.classification, filters.repositoryId)
+                      : undefined,
+                    range: filters.dateRange,
+                  }).then((rows) =>
+                    downloadCsv(`${student.github_username}-pull-requests.csv`, pullRequestHistoryCsv(rows, [student])),
+                  )
+                }}
+              >
+                Export PRs
+              </Button>
+            )}
           </div>
           {state.data.pullRequests.total === 0 ? (
             <EmptyState title="No contributions found" description="No pull requests match the current filters." />
@@ -520,24 +550,26 @@ export function StudentProfilePage() {
           )}
         </TabsContent>
         <TabsContent value="issues" className="space-y-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void listAllIssues({
-                studentIds: [student.id],
-                repositoryId: filters.repositoryId,
-                repositoryIds: state.data!.gsocMode
-                  ? scopedRepositoryIds(true, state.data!.classification, filters.repositoryId)
-                  : undefined,
-                range: filters.dateRange,
-              }).then((rows) =>
-                downloadCsv(`${student.github_username}-issues.csv`, issueHistoryCsv(rows, [student])),
-              )
-            }}
-          >
-            Export issues
-          </Button>
+          {readOnly ? null : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void listAllIssues({
+                  studentIds: [student.id],
+                  repositoryId: filters.repositoryId,
+                  repositoryIds: state.data!.gsocMode
+                    ? scopedRepositoryIds(true, state.data!.classification, filters.repositoryId)
+                    : undefined,
+                  range: filters.dateRange,
+                }).then((rows) =>
+                  downloadCsv(`${student.github_username}-issues.csv`, issueHistoryCsv(rows, [student])),
+                )
+              }}
+            >
+              Export issues
+            </Button>
+          )}
           {state.data.issues.rows.length === 0 ? (
             <EmptyState title="No contributions found" description="No issues match the current filters." />
           ) : (
@@ -584,15 +616,17 @@ export function StudentProfilePage() {
           )}
         </TabsContent>
         <TabsContent value="commits" className="space-y-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadCsv(`${student.github_username}-commits.csv`, commitHistoryCsv(state.data!.commits.rows))
-            }
-          >
-            Export visible commits
-          </Button>
+          {readOnly ? null : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadCsv(`${student.github_username}-commits.csv`, commitHistoryCsv(state.data!.commits.rows))
+              }
+            >
+              Export visible commits
+            </Button>
+          )}
           {state.data.commits.rows.length === 0 ? (
             <EmptyState title="No contributions found" description="No commits match the current filters." />
           ) : (
@@ -642,15 +676,17 @@ export function StudentProfilePage() {
           <p className="text-sm text-muted-foreground">
             Reviews given: {synced ? totals.reviewsGiven : "—"} in range. Reviews received: {state.data.reviewsReceived.length} stored reviews on this student's pull requests, excluding self-reviews.
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadCsv(`${student.github_username}-reviews.csv`, reviewHistoryCsv(state.data!.reviewsGiven.rows))
-            }
-          >
-            Export visible reviews
-          </Button>
+          {readOnly ? null : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadCsv(`${student.github_username}-reviews.csv`, reviewHistoryCsv(state.data!.reviewsGiven.rows))
+              }
+            >
+              Export visible reviews
+            </Button>
+          )}
           {state.data.reviewsGiven.rows.length === 0 ? (
             <EmptyState title="No contributions found" description="No reviews given match the current filters." />
           ) : (
@@ -805,25 +841,29 @@ export function StudentProfilePage() {
         </TabsContent>
       </Tabs>
 
-      <AssignMentorDialog
-        open={assignOpen}
-        studentName={studentDisplayName(student)}
-        mentors={mentors}
-        currentMentorId={assignment?.mentor_id ?? null}
-        submitting={assigning}
-        error={assignError}
-        onOpenChange={setAssignOpen}
-        onSubmit={handleAssignMentor}
-      />
-      <ConfirmDialog
-        open={removeOpen}
-        title="Remove mentor assignment"
-        description={`${studentDisplayName(student)} will become unassigned. The previous assignment stays in history.`}
-        confirmLabel="Remove assignment"
-        submitting={removing}
-        onOpenChange={setRemoveOpen}
-        onConfirm={handleRemoveMentor}
-      />
+      {readOnly ? null : (
+        <>
+          <AssignMentorDialog
+            open={assignOpen}
+            studentName={studentDisplayName(student)}
+            mentors={mentors}
+            currentMentorId={assignment?.mentor_id ?? null}
+            submitting={assigning}
+            error={assignError}
+            onOpenChange={setAssignOpen}
+            onSubmit={handleAssignMentor}
+          />
+          <ConfirmDialog
+            open={removeOpen}
+            title="Remove mentor assignment"
+            description={`${studentDisplayName(student)} will become unassigned. The previous assignment stays in history.`}
+            confirmLabel="Remove assignment"
+            submitting={removing}
+            onOpenChange={setRemoveOpen}
+            onConfirm={handleRemoveMentor}
+          />
+        </>
+      )}
     </div>
   )
 }

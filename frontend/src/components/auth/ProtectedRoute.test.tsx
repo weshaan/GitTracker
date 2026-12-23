@@ -24,10 +24,13 @@ function renderRoutes(initialPath: string) {
           <Route path="/" element={<div>Dashboard screen</div>} />
           <Route path="/students" element={<div>Students screen</div>} />
           <Route path="/mentors" element={<div>Mentors screen</div>} />
+          <Route path="/admins" element={<div>Admins screen</div>} />
         </Route>
         <Route element={<MentorRoute />}>
           <Route path="/mentor" element={<div>Mentor workspace</div>} />
+          <Route path="/mentor/activity" element={<div>Mentor student activity</div>} />
           <Route path="/mentor/students/:studentId" element={<div>Mentor student workspace</div>} />
+          <Route path="/mentor/gsoc-organizations" element={<div>Mentor GSoC organisations</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -139,6 +142,42 @@ describe("route protection", () => {
     )
     renderRoutes("/mentors")
     expect(screen.getByText("Mentor workspace")).toBeInTheDocument()
+  })
+
+  it("keeps mentors out of administrator management", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/admins")
+    expect(screen.getByText("Mentor workspace")).toBeInTheDocument()
+  })
+
+  it("lets mentors open the read-only GSoC organisations page", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/mentor/gsoc-organizations")
+    expect(screen.getByText("Mentor GSoC organisations")).toBeInTheDocument()
+  })
+
+  it("lets mentors open cohort student activity", () => {
+    useAuthMock.mockReturnValue(
+      authValue({
+        status: "authenticated",
+        role: "mentor",
+        isMentor: true,
+      }),
+    )
+    renderRoutes("/mentor/activity")
+    expect(screen.getByText("Mentor student activity")).toBeInTheDocument()
   })
 
   it("keeps administrators out of the mentor workspace", () => {

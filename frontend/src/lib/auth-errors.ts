@@ -4,6 +4,8 @@ const NOT_AUTHORIZED_MESSAGE =
   "This account is not authorized to access this application."
 const INACTIVE_MENTOR_MESSAGE =
   "This mentor account is inactive and cannot access the workspace."
+const INACTIVE_ADMIN_MESSAGE =
+  "This administrator account is inactive and cannot access the console."
 
 export function mapAuthError(error: unknown): string {
   if (!error) {
@@ -29,6 +31,10 @@ export function mapAuthError(error: unknown): string {
     normalized.includes("email not confirmed")
   ) {
     return INVALID_CREDENTIALS_MESSAGE
+  }
+
+  if (normalized.includes("administrator account is inactive")) {
+    return INACTIVE_ADMIN_MESSAGE
   }
 
   if (normalized.includes("inactive")) {
@@ -63,6 +69,10 @@ export function getNotAuthorizedMessage(): string {
 
 export function getInactiveMentorMessage(): string {
   return INACTIVE_MENTOR_MESSAGE
+}
+
+export function getInactiveAdminMessage(): string {
+  return INACTIVE_ADMIN_MESSAGE
 }
 
 export function validateLoginInput(email: string, password: string): string | null {

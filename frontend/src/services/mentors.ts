@@ -323,6 +323,38 @@ export async function listActiveAssignments(): Promise<
   }))
 }
 
+export type MentorAssignmentHistoryRow = MentorAssignment & {
+  students: Pick<AssignedStudent, "id" | "full_name" | "github_username" | "github_name"> | null
+}
+
+export async function listMentorAssignmentHistory(
+  mentorId: string,
+): Promise<MentorAssignmentHistoryRow[]> {
+  const client = requireSupabase()
+  const rows = await fetchAllRows<
+    MentorAssignment & {
+      students:
+        | Pick<AssignedStudent, "id" | "full_name" | "github_username" | "github_name">
+        | Array<Pick<AssignedStudent, "id" | "full_name" | "github_username" | "github_name">>
+        | null
+    }
+  >((from, to) =>
+    client
+      .from("mentor_students")
+      .select(
+        "id, mentor_id, student_id, assigned_at, assigned_by, unassigned_at, unassigned_by, students(id, full_name, github_username, github_name)",
+      )
+      .eq("mentor_id", mentorId)
+      .order("assigned_at", { ascending: false })
+      .range(from, to),
+  )
+
+  return rows.map((row) => ({
+    ...row,
+    students: firstRelation(row.students),
+  }))
+}
+
 export async function getActiveAssignmentForStudent(studentId: string): Promise<
   (MentorAssignment & { mentors: Pick<MentorProfile, "id" | "full_name" | "is_active"> | null }) | null
 > {

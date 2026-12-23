@@ -84,7 +84,7 @@ describe("MentorStudentPage", () => {
 
     expect(await screen.findByText("Student not available")).toBeInTheDocument()
     expect(loadMentorStudentWorkspace).toHaveBeenCalledWith("unassigned-student", "mentor-1")
-    expect(screen.getByRole("link", { name: "Back to dashboard" })).toHaveAttribute("href", "/mentor")
+    expect(screen.getByRole("link", { name: "Back to My Students" })).toHaveAttribute("href", "/mentor/students")
   })
 
   it("shows assigned student details, GitHub links, and pull request filters", async () => {

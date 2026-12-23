@@ -145,6 +145,49 @@ describe("RLS-protected data access", () => {
     expect(migration).not.toContain("sync_runs_mentor_select")
   })
 
+  it("lets mentors read cohort activity while keeping writes and admin management restricted", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261223120000_phase7_role_dashboards.sql"),
+      "utf8",
+    )
+    const functionSource = readFileSync(
+      path.join(repoRoot, "supabase/functions/manage-admins/index.ts"),
+      "utf8",
+    )
+    const frontendAdmins = readFileSync(
+      path.join(repoRoot, "frontend/src/services/admins.ts"),
+      "utf8",
+    )
+    expect(migration).toContain("ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true")
+    expect(migration).toContain("AND is_active = true")
+    expect(migration).toContain("admins_admin_select")
+    expect(migration).toContain("The last active administrator cannot be deactivated")
+    expect(migration).toContain("students_mentor_select")
+    expect(migration).toContain("reviews_mentor_select")
+    expect(migration).toContain("daily_snapshots_mentor_select")
+    expect(migration).toContain("student_sync_states_mentor_select")
+    expect(migration).toContain("public.is_active_mentor()")
+    expect(migration).not.toContain("students_mentor_update")
+    expect(migration).not.toContain("sync_runs_mentor_select")
+    expect(functionSource).toContain("SUPABASE_SERVICE_ROLE_KEY")
+    expect(functionSource).toContain("Only administrators can manage administrator accounts.")
+    expect(functionSource).toContain("You cannot promote your own account.")
+    expect(functionSource).toContain("The last active administrator cannot be deactivated or revoked.")
+    expect(frontendAdmins).toContain('functions.invoke("manage-admins"')
+    expect(frontendAdmins).not.toContain("SERVICE_ROLE")
+  })
+
+  it("requires an active administrator for mentor assignment RPCs", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261223130000_phase7_active_admin_rpcs.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("assign_student_to_mentor")
+    expect(migration).toContain("unassign_student_from_mentor")
+    expect(migration).toContain("AND is_active = true")
+    expect(migration).toContain("SECURITY DEFINER")
+  })
+
   it("keeps mentor pull request reviews behind RLS and a secure status function", () => {
     const migration = readFileSync(
       path.join(repoRoot, "supabase/migrations/20261222210000_mentor_pr_reviews.sql"),

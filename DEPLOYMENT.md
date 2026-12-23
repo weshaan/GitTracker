@@ -52,6 +52,8 @@ The hosted project already needs these migrations, in filename order:
 - `supabase/migrations/20261222200000_mentor_workspace_rls.sql`
 - `supabase/migrations/20261222210000_mentor_pr_reviews.sql`
 - `supabase/migrations/20261222220000_mentor_student_notes_goals.sql`
+- `supabase/migrations/20261223120000_phase7_role_dashboards.sql`
+- `supabase/migrations/20261223130000_phase7_active_admin_rpcs.sql`
 
 Apply them with the Supabase CLI. Do not paste SQL into the dashboard, and do not reset the production database.
 
@@ -67,6 +69,7 @@ Deploy the mentor provisioning function after the mentors migrations are applied
 
 ```bash
 npx supabase functions deploy provision-mentor --remote=lyiuhlskkfeovzmgcltm --yes
+npx supabase functions deploy manage-admins --remote=lyiuhlskkfeovzmgcltm --yes
 ```
 
 The function uses the hosted `SUPABASE_SERVICE_ROLE_KEY` on the server. Do not add that key to Vercel or any `VITE_` variable. Adding a mentor sends an Auth invitation email. Configure Auth email delivery, and add these redirect URLs under **Authentication → URL Configuration**:

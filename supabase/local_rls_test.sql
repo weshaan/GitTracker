@@ -229,7 +229,7 @@ BEGIN
 
   SELECT count(*) INTO student_count FROM public.students;
   IF student_count <> 0 THEN
-    RAISE EXCEPTION 'mentor could read unassigned students';
+    RAISE EXCEPTION 'mentor read students before any were enrolled';
   END IF;
 
   UPDATE public.mentors SET is_active = false, full_name = 'Hacked';
@@ -368,11 +368,23 @@ DECLARE
   assignment_count integer;
   other_mentor uuid;
   assigned_student uuid;
+  updated_count integer;
 BEGIN
   SELECT count(*) INTO student_count FROM public.students;
   IF student_count <> 2 THEN
-    RAISE EXCEPTION 'mentor could not read only assigned students';
+    RAISE EXCEPTION 'mentor could not read cohort students';
   END IF;
+
+  BEGIN
+    UPDATE public.students SET full_name = 'Hacked' WHERE github_username = 'assigned-one';
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    IF updated_count <> 0 THEN
+      RAISE EXCEPTION 'mentor could update a student';
+    END IF;
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
 
   SELECT count(*) INTO assignment_count FROM public.mentor_students;
   IF assignment_count <> 2 THEN
@@ -495,13 +507,13 @@ DECLARE
   sync_state_count integer;
 BEGIN
   SELECT count(*) INTO review_count FROM public.reviews;
-  IF review_count <> 0 THEN
-    RAISE EXCEPTION 'mentor could read GitHub review records';
+  IF review_count <> 1 THEN
+    RAISE EXCEPTION 'mentor could not read GitHub review records';
   END IF;
 
   SELECT count(*) INTO snapshot_count FROM public.daily_snapshots;
-  IF snapshot_count <> 0 THEN
-    RAISE EXCEPTION 'mentor could read daily snapshots';
+  IF snapshot_count <> 1 THEN
+    RAISE EXCEPTION 'mentor could not read daily snapshots';
   END IF;
 
   SELECT count(*) INTO sync_count FROM public.sync_runs;
@@ -510,8 +522,8 @@ BEGIN
   END IF;
 
   SELECT count(*) INTO sync_state_count FROM public.student_sync_states;
-  IF sync_state_count <> 0 THEN
-    RAISE EXCEPTION 'mentor could read student sync states';
+  IF sync_state_count <> 1 THEN
+    RAISE EXCEPTION 'mentor could not read student sync states';
   END IF;
 END
 $$;
@@ -525,13 +537,13 @@ DECLARE
   pr_count integer;
 BEGIN
   SELECT count(*) INTO student_count FROM public.students;
-  IF student_count <> 0 THEN
-    RAISE EXCEPTION 'another mentor could read students assigned elsewhere';
+  IF student_count <> 2 THEN
+    RAISE EXCEPTION 'another mentor could not read cohort students';
   END IF;
 
   SELECT count(*) INTO pr_count FROM public.pull_requests;
-  IF pr_count <> 0 THEN
-    RAISE EXCEPTION 'another mentor could read pull requests for unassigned students';
+  IF pr_count <> 2 THEN
+    RAISE EXCEPTION 'another mentor could not read cohort pull requests';
   END IF;
 END
 $$;
@@ -897,8 +909,8 @@ DECLARE
   student_count integer;
 BEGIN
   SELECT count(*) INTO student_count FROM public.students;
-  IF student_count <> 0 THEN
-    RAISE EXCEPTION 'mentor still saw students after reassignment or removal';
+  IF student_count <> 2 THEN
+    RAISE EXCEPTION 'mentor could not read cohort students after reassignment or removal';
   END IF;
 END
 $$;
@@ -989,8 +1001,8 @@ DECLARE
   student_count integer;
 BEGIN
   SELECT count(*) INTO student_count FROM public.students WHERE github_username = 'assigned-two';
-  IF student_count <> 0 THEN
-    RAISE EXCEPTION 'another mentor could read an unassigned student';
+  IF student_count <> 1 THEN
+    RAISE EXCEPTION 'another mentor could not read a cohort student after reassignment';
   END IF;
 
   SELECT count(*) INTO student_count FROM public.students WHERE github_username = 'assigned-one';
@@ -1008,8 +1020,8 @@ DECLARE
   pr_count integer;
 BEGIN
   SELECT count(*) INTO pr_count FROM public.pull_requests;
-  IF pr_count <> 0 THEN
-    RAISE EXCEPTION 'mentor still saw pull requests after reassignment or removal';
+  IF pr_count <> 2 THEN
+    RAISE EXCEPTION 'mentor could not read cohort pull requests after reassignment';
   END IF;
 END
 $$;
@@ -1149,5 +1161,117 @@ BEGIN
 END
 $$;
 RESET ROLE;
+
+-- Inactive administrators must not assign or unassign students through RPCs.
+INSERT INTO auth.users (id, email) VALUES
+  ('66666666-6666-6666-6666-666666666666', 'inactive-admin@example.com')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.admins (user_id, email, is_active)
+VALUES ('66666666-6666-6666-6666-666666666666', 'inactive-admin@example.com', false)
+ON CONFLICT (user_id) DO UPDATE SET is_active = false;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '66666666-6666-6666-6666-666666666666', false);
+DO $$
+DECLARE
+  assigned_student uuid;
+  mentor_one uuid;
+BEGIN
+  IF public.is_admin() THEN
+    RAISE EXCEPTION 'inactive administrator was treated as an active admin';
+  END IF;
+
+  SELECT id INTO assigned_student FROM public.students WHERE github_username = 'assigned-one';
+  SELECT id INTO mentor_one FROM public.mentors WHERE user_id = '33333333-3333-3333-3333-333333333333';
+
+  BEGIN
+    PERFORM public.assign_student_to_mentor(assigned_student, mentor_one);
+    RAISE EXCEPTION 'inactive administrator could assign a student';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM = 'inactive administrator could assign a student' THEN
+        RAISE;
+      END IF;
+      IF SQLERRM NOT LIKE '%Only administrators can assign students%' THEN
+        RAISE;
+      END IF;
+  END;
+
+  BEGIN
+    PERFORM public.unassign_student_from_mentor(assigned_student);
+    RAISE EXCEPTION 'inactive administrator could unassign a student';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM = 'inactive administrator could unassign a student' THEN
+        RAISE;
+      END IF;
+      IF SQLERRM NOT LIKE '%Only administrators can remove mentor assignments%' THEN
+        RAISE;
+      END IF;
+  END;
+END
+$$;
+RESET ROLE;
+
+-- Phase 7 administrator directory and last-admin protection.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  admin_count integer;
+BEGIN
+  SELECT count(*) INTO admin_count FROM public.admins;
+  IF admin_count < 1 THEN
+    RAISE EXCEPTION 'admin could not list administrator accounts';
+  END IF;
+
+  BEGIN
+    UPDATE public.admins SET is_active = false WHERE user_id = '11111111-1111-1111-1111-111111111111';
+    RAISE EXCEPTION 'last active administrator was deactivated';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+    WHEN raise_exception THEN
+      IF SQLERRM = 'last active administrator was deactivated' THEN
+        RAISE;
+      END IF;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  admin_count integer;
+BEGIN
+  SELECT count(*) INTO admin_count FROM public.admins;
+  IF admin_count <> 0 THEN
+    RAISE EXCEPTION 'mentor could read administrator accounts';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+DO $$
+BEGIN
+  BEGIN
+    UPDATE public.admins
+    SET is_active = false
+    WHERE user_id = '11111111-1111-1111-1111-111111111111';
+    RAISE EXCEPTION 'last active administrator was deactivated';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM = 'last active administrator was deactivated' THEN
+        RAISE;
+      END IF;
+      IF SQLERRM NOT LIKE '%last active administrator%' THEN
+        RAISE;
+      END IF;
+  END;
+END
+$$;
 
 SELECT 'rls checks passed' AS result;
