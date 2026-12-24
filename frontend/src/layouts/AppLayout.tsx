@@ -32,6 +32,7 @@ const primaryNavItems = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
   { to: "/students", label: "Students", icon: Users },
   { to: "/mentors", label: "Mentors", icon: UserRound },
+  { to: "/organizations", label: "Organizations", icon: Building2 },
 ]
 
 const administrationNavItems = [

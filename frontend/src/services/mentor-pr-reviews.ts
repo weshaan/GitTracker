@@ -3,7 +3,7 @@ import { requireSupabase } from "@/lib/supabase"
 import type { MentorPrReview, MentorPrReviewEvent } from "@/types/database"
 
 const REVIEW_SELECT =
-  "id, mentor_id, student_id, pull_request_id, status, reviewed_at, reviewed_by, created_at, updated_at"
+  "id, mentor_id, student_id, pull_request_id, organization_id, status, reviewed_at, reviewed_by, created_at, updated_at"
 const EVENT_SELECT = "id, mentor_pr_review_id, action, performed_by, performed_at"
 
 export async function listMentorPrReviews(options?: {
@@ -56,11 +56,13 @@ export async function listMentorPrReviewEvents(reviewIds: string[]): Promise<Men
 export async function setMentorPrReviewStatus(
   pullRequestId: string,
   reviewed: boolean,
+  organizationId: string,
 ): Promise<MentorPrReview> {
   const client = requireSupabase()
   const { data, error } = await client.rpc("set_mentor_pr_review_status", {
     p_pull_request_id: pullRequestId,
     p_reviewed: reviewed,
+    p_organization_id: organizationId,
   })
   throwIfError(error, reviewed ? "Unable to mark the pull request as reviewed." : "Unable to mark the pull request as pending.")
   const saved = (Array.isArray(data) ? data[0] : data) as MentorPrReview | undefined

@@ -3,19 +3,16 @@ import { Link, useParams } from "react-router-dom"
 
 import { MetricCards } from "@/components/dashboard/MetricCards"
 import { ActiveBadge } from "@/components/dashboard/StatusBadge"
-import { FilterSelect } from "@/components/filters/FilterSelect"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { GithubLink } from "@/components/layout/GithubLink"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
-import { AssignStudentsDialog } from "@/components/mentors/AssignStudentsDialog"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorFormDialog } from "@/components/mentors/MentorFormDialog"
 import { MentorGoalsSection } from "@/components/mentors/MentorGoalsSection"
 import { MentorMentoringHistory } from "@/components/mentors/MentorMentoringHistory"
-import { MentorMentoringSummary } from "@/components/mentors/MentorMentoringSummary"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -31,22 +28,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate, formatUtcDateTime } from "@/lib/dates"
 import { pageCount, paginate } from "@/lib/pagination"
+import { loadAdminMentorOrganizationMonitoring } from "@/services/mentor-organization-workspace"
+import { getMentor, setMentorActive, updateMentor } from "@/services/mentors"
 import {
-  loadMentorMentoringRecords,
-  loadMentorMonitoring,
-  loadMentorReviewProgress,
-} from "@/services/mentor-workspace"
-import {
-  assignStudentsToMentor,
-  getMentor,
-  listAssignedStudents,
-  listUnassignedStudents,
-  mentorStudentDisplayName,
-  setMentorActive,
-  unassignStudent,
-  updateMentor,
-} from "@/services/mentors"
-import type { AssignedStudent, MentorFormValues } from "@/types/mentors"
+  assignOrganizationToMentor,
+  listOrganizationDirectory,
+  unassignOrganizationFromMentor,
+} from "@/services/organizations"
+import type { MentorFormValues } from "@/types/mentors"
 
 export function MentorDetailPage() {
   const { mentorId } = useParams()
@@ -54,19 +43,14 @@ export function MentorDetailPage() {
   const [formOpen, setFormOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [assignOpen, setAssignOpen] = useState(false)
-  const [assignError, setAssignError] = useState<string | null>(null)
-  const [assigning, setAssigning] = useState(false)
-  const [removeTarget, setRemoveTarget] = useState<AssignedStudent | null>(null)
-  const [removing, setRemoving] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [statusSaving, setStatusSaving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [studentPage, setStudentPage] = useState(1)
-  const [reviewPage, setReviewPage] = useState(1)
-  const [recordPage, setRecordPage] = useState(1)
-  const [timelinePage, setTimelinePage] = useState(1)
-  const [reviewFilter, setReviewFilter] = useState<"all" | "reviewed" | "pending" | "open" | "merged" | "closed">("all")
+  const [assigningId, setAssigningId] = useState<string | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<{ organizationId: string; name: string } | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [expandedOrgId, setExpandedOrgId] = useState<string | null>(null)
+  const [historyPage, setHistoryPage] = useState(1)
 
   const state = useAsync(async () => {
     if (!mentorId) {
@@ -76,14 +60,16 @@ export function MentorDetailPage() {
     if (!mentor) {
       throw new Error("Mentor not found.")
     }
-    const students = await listAssignedStudents(mentor.id)
-    const [unassigned, reviewProgress, mentoringRecords, monitoring] = await Promise.all([
-      listUnassignedStudents(),
-      loadMentorReviewProgress(mentor.id, students),
-      loadMentorMentoringRecords(mentor.id, students),
-      loadMentorMonitoring(mentor.id, students),
+    const [monitoring, directory] = await Promise.all([
+      loadAdminMentorOrganizationMonitoring(mentor.id),
+      listOrganizationDirectory(),
     ])
-    return { mentor, unassigned, reviewProgress, mentoringRecords, monitoring }
+    return {
+      mentor,
+      monitoring,
+      unassigned: directory.filter((row) => !row.mentor_id),
+      directoryById: new Map(directory.map((row) => [row.organization_id, row])),
+    }
   }, mentorId ?? "missing-mentor")
 
   async function handleSave(values: MentorFormValues) {
@@ -104,25 +90,20 @@ export function MentorDetailPage() {
     }
   }
 
-  async function handleAssign(studentIds: string[]) {
+  async function handleAssign(organizationId: string) {
     if (!state.data) {
       return
     }
-    setAssigning(true)
-    setAssignError(null)
+    setAssigningId(organizationId)
+    setActionError(null)
     try {
-      await assignStudentsToMentor(state.data.mentor.id, studentIds)
-      setNotice(
-        studentIds.length === 1
-          ? "Student assigned."
-          : `${studentIds.length} students assigned.`,
-      )
-      setAssignOpen(false)
+      await assignOrganizationToMentor(organizationId, state.data.mentor.id)
+      setNotice("Organization assigned.")
       state.reload()
     } catch (caught) {
-      setAssignError(caught instanceof Error ? caught.message : "Unable to assign students.")
+      setActionError(caught instanceof Error ? caught.message : "Unable to assign the organization.")
     } finally {
-      setAssigning(false)
+      setAssigningId(null)
     }
   }
 
@@ -133,8 +114,8 @@ export function MentorDetailPage() {
     setRemoving(true)
     setActionError(null)
     try {
-      await unassignStudent(removeTarget.id)
-      setNotice(`${mentorStudentDisplayName(removeTarget)} was unassigned.`)
+      await unassignOrganizationFromMentor(removeTarget.organizationId)
+      setNotice(`${removeTarget.name} was unassigned.`)
       setRemoveTarget(null)
       state.reload()
     } catch (caught) {
@@ -191,33 +172,18 @@ export function MentorDetailPage() {
     )
   }
 
-  const { mentor, unassigned, reviewProgress, mentoringRecords, monitoring } = state.data
-  const studentPageSize = 20
-  const reviewPageSize = 10
-  const recordPageSize = 5
-  const timelinePageSize = 15
-  const filteredReviews = monitoring.reviews.filter((row) => {
-    if (reviewFilter === "reviewed") return row.reviewed
-    if (reviewFilter === "pending") return !row.reviewed
-    if (reviewFilter === "open" || reviewFilter === "merged" || reviewFilter === "closed") {
-      return row.state === reviewFilter
-    }
-    return true
-  })
-  const safeStudentPage = Math.min(studentPage, pageCount(monitoring.students.length, studentPageSize))
-  const safeReviewPage = Math.min(reviewPage, pageCount(filteredReviews.length, reviewPageSize))
-  const safeRecordPage = Math.min(recordPage, pageCount(mentoringRecords.length, recordPageSize))
-  const safeTimelinePage = Math.min(timelinePage, pageCount(monitoring.timeline.length, timelinePageSize))
-  const pagedStudents = paginate(monitoring.students, safeStudentPage, studentPageSize)
-  const pagedReviews = paginate(filteredReviews, safeReviewPage, reviewPageSize)
-  const pagedMentoringRecords = paginate(mentoringRecords, safeRecordPage, recordPageSize)
-  const pagedTimeline = paginate(monitoring.timeline, safeTimelinePage, timelinePageSize)
+  const { mentor, monitoring, unassigned, directoryById } = state.data
+  const historyPageSize = 15
+  const safeHistoryPage = Math.min(historyPage, pageCount(monitoring.assignmentHistory.length, historyPageSize))
+  const pagedHistory = paginate(monitoring.assignmentHistory, safeHistoryPage, historyPageSize)
+  const hasLegacyRecords =
+    monitoring.legacyNotes.length > 0 || monitoring.legacyGoals.length > 0 || monitoring.legacyReviews.length > 0
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={mentor.full_name}
-        description="Monitor mentoring activity and manage assigned students."
+        description="Monitor mentoring activity by assigned organization."
         actions={
           <>
             <Button variant="outline" onClick={() => setFormOpen(true)}>
@@ -225,9 +191,6 @@ export function MentorDetailPage() {
             </Button>
             <Button variant="outline" onClick={() => setStatusOpen(true)}>
               {mentor.is_active ? "Deactivate" : "Reactivate"}
-            </Button>
-            <Button onClick={() => setAssignOpen(true)} disabled={!mentor.is_active}>
-              Assign students
             </Button>
           </>
         }
@@ -249,11 +212,9 @@ export function MentorDetailPage() {
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="students">Assigned students</TabsTrigger>
-          <TabsTrigger value="reviews">PR reviews</TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
-          <TabsTrigger value="health">Health</TabsTrigger>
-          <TabsTrigger value="records">Records</TabsTrigger>
+          <TabsTrigger value="organizations">Organizations</TabsTrigger>
+          <TabsTrigger value="history">Assignment history</TabsTrigger>
+          <TabsTrigger value="legacy">Historical records</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -289,18 +250,12 @@ export function MentorDetailPage() {
           </Card>
           <MetricCards
             items={[
-              { label: "Assigned students", value: String(reviewProgress.assignedStudentCount) },
-              { label: "Assigned student PRs", value: String(monitoring.totalAssignedPullRequests) },
-              { label: "Reviewed PRs", value: String(reviewProgress.reviewSummary.reviewedPullRequests) },
-              { label: "Pending PRs", value: String(reviewProgress.reviewSummary.pendingPullRequests) },
-              {
-                label: "Review completion",
-                value:
-                  reviewProgress.reviewSummary.completionPercent === null
-                    ? "—"
-                    : `${reviewProgress.reviewSummary.completionPercent}%`,
-                hint: "Share of open pull requests marked reviewed by this mentor",
-              },
+              { label: "Assigned organizations", value: String(monitoring.assignedOrganizationCount) },
+              { label: "Students", value: String(monitoring.uniqueStudentCount) },
+              { label: "Open PRs", value: String(monitoring.openPullRequests) },
+              { label: "Reviewed PRs", value: String(monitoring.reviewedPullRequests) },
+              { label: "Pending PRs", value: String(monitoring.pendingPullRequests) },
+              { label: "Merged PRs", value: String(monitoring.mergedPullRequests) },
               { label: "Notes", value: String(monitoring.noteCount) },
               { label: "Goals created", value: String(monitoring.goalCount) },
               { label: "Goals completed", value: String(monitoring.completedGoals) },
@@ -310,305 +265,247 @@ export function MentorDetailPage() {
           />
         </TabsContent>
 
-        <TabsContent value="students" className="space-y-3">
-          {monitoring.students.length === 0 ? (
+        <TabsContent value="organizations" className="space-y-4">
+          {monitoring.organizations.length === 0 ? (
             <EmptyState
-              title="No students assigned"
-              description="Assign unassigned students to this mentor."
+              title="No organizations assigned"
+              description="Assign an unassigned organization to this mentor."
             />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>GitHub username</TableHead>
-                  <TableHead>Open PRs</TableHead>
-                  <TableHead>Reviewed PRs</TableHead>
-                  <TableHead>Pending PRs</TableHead>
-                  <TableHead>Recent activity</TableHead>
-                  <TableHead>Last mentoring update</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pagedStudents.map((row) => (
-                  <TableRow key={row.student.assignment_id}>
-                    <TableCell>
-                      <Link to={`/students/${row.student.id}`} className="underline-offset-4 hover:underline">
-                        {mentorStudentDisplayName(row.student)}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <GithubLink href={row.student.profile_url ?? `https://github.com/${row.student.github_username}`}>
-                        {row.student.github_username}
-                      </GithubLink>
-                    </TableCell>
-                    <TableCell>{row.openPullRequests}</TableCell>
-                    <TableCell>{row.reviewedPullRequests}</TableCell>
-                    <TableCell>{row.pendingPullRequests}</TableCell>
-                    <TableCell>{formatUtcDate(row.lastActivityAt)}</TableCell>
-                    <TableCell>{row.lastMentoringUpdate ? formatUtcDate(row.lastMentoringUpdate) : "—"}</TableCell>
-                    <TableCell>
-                      <Button variant="outline" size="sm" onClick={() => setRemoveTarget(row.student)}>
-                        Remove
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {monitoring.students.length > studentPageSize ? (
-            <PaginationBar
-              page={safeStudentPage}
-              pageSize={studentPageSize}
-              total={monitoring.students.length}
-              onPageChange={setStudentPage}
-            />
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="reviews" className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            These are mentor-recorded review statuses, not verified GitHub reviews.
-          </p>
-          <FilterSelect
-            label="Review filter"
-            value={reviewFilter}
-            onChange={(value) => {
-              setReviewFilter(value as typeof reviewFilter)
-              setReviewPage(1)
-            }}
-            options={[
-              { value: "all", label: "All" },
-              { value: "reviewed", label: "Reviewed" },
-              { value: "pending", label: "Pending" },
-              { value: "open", label: "Open" },
-              { value: "merged", label: "Merged" },
-              { value: "closed", label: "Closed" },
-            ]}
-          />
-          {filteredReviews.length === 0 ? (
-            <EmptyState
-              title="No pull requests"
-              description="No assigned-student pull requests match the current filter."
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Pull request</TableHead>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Repository</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Mentor status</TableHead>
-                  <TableHead>Status changed</TableHead>
-                  <TableHead>GitHub</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pagedReviews.map((row) => (
-                  <TableRow key={row.pullRequestId}>
-                    <TableCell>
-                      #{row.number} {row.title}
-                    </TableCell>
-                    <TableCell>
-                      <Link to={`/students/${row.studentId}`} className="underline-offset-4 hover:underline">
-                        {row.studentName}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{row.repository}</TableCell>
-                    <TableCell>{row.state}</TableCell>
-                    <TableCell>{row.reviewed ? "Reviewed" : "Pending"}</TableCell>
-                    <TableCell>{row.statusChangedAt ? formatUtcDateTime(row.statusChangedAt) : "—"}</TableCell>
-                    <TableCell>
-                      <GithubLink href={row.htmlUrl}>Open</GithubLink>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {filteredReviews.length > reviewPageSize ? (
-            <PaginationBar
-              page={safeReviewPage}
-              pageSize={reviewPageSize}
-              total={filteredReviews.length}
-              onPageChange={setReviewPage}
-            />
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="timeline" className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Chronological mentoring activity from stored notes, goals, review events, and assignment history.
-          </p>
-          {monitoring.timeline.length === 0 ? (
-            <EmptyState
-              title="No mentoring activity"
-              description="Notes, goals, review changes, and assignment history will appear here when they are recorded."
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Activity</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Time</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pagedTimeline.map((event) => (
-                  <TableRow key={event.id}>
-                    <TableCell>{event.studentName}</TableCell>
-                    <TableCell>{event.activityType}</TableCell>
-                    <TableCell className="max-w-sm truncate">{event.description}</TableCell>
-                    <TableCell>{formatUtcDateTime(event.occurredAt)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {monitoring.timeline.length > timelinePageSize ? (
-            <PaginationBar
-              page={safeTimelinePage}
-              pageSize={timelinePageSize}
-              total={monitoring.timeline.length}
-              onPageChange={setTimelinePage}
-            />
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="health" className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Informational indicators only. These numbers are not a performance score or ranking.
-          </p>
-          <Card>
-            <CardHeader>
-              <CardTitle>Students with no mentoring update in 7 days</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {monitoring.health.studentsWithoutRecentUpdate.length === 0 ? (
-                <p className="text-muted-foreground">Every assigned student has a recent mentoring update.</p>
-              ) : (
-                monitoring.health.studentsWithoutRecentUpdate.map((item) => (
-                  <p key={item.studentId}>
-                    {item.studentName}
-                    {item.lastUpdateAt ? ` · last update ${formatUtcDate(item.lastUpdateAt)}` : " · no mentoring update yet"}
-                  </p>
-                ))
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Overdue goals</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {monitoring.health.overdueGoals.length === 0 ? (
-                <p className="text-muted-foreground">No open goals are overdue.</p>
-              ) : (
-                monitoring.health.overdueGoals.map((item) => (
-                  <p key={item.goalId}>
-                    {item.studentName} · {item.title} · due {item.dueDate}
-                  </p>
-                ))
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Students with several pending PRs</CardTitle>
-              <CardDescription>Assigned students with 3 or more open pull requests still pending mentor review.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {monitoring.health.studentsWithPendingPrs.length === 0 ? (
-                <p className="text-muted-foreground">No assigned student currently has several pending pull requests.</p>
-              ) : (
-                monitoring.health.studentsWithPendingPrs.map((item) => (
-                  <p key={item.studentId}>
-                    {item.studentName} · {item.pendingPullRequests} pending
-                  </p>
-                ))
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Students without a recent note or meeting record</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {monitoring.health.studentsWithoutRecentNote.length === 0 ? (
-                <p className="text-muted-foreground">Every assigned student has a note from the last 7 days.</p>
-              ) : (
-                monitoring.health.studentsWithoutRecentNote.map((item) => (
-                  <p key={item.studentId}>
-                    {item.studentName}
-                    {item.lastNoteAt ? ` · last note ${formatUtcDate(item.lastNoteAt)}` : " · no notes yet"}
-                  </p>
-                ))
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent mentor activity</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm">
-              {monitoring.health.mentorHasRecentActivity
-                ? "This mentor has recorded mentoring activity in the last 7 days."
-                : "This mentor has no recorded mentoring activity in the last 7 days."}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="records" className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Notes and goals written by this mentor. Records stay with the mentor who wrote them after a student is reassigned.
-          </p>
-          {mentoringRecords.length === 0 ? (
-            <EmptyState
-              title="No mentoring records"
-              description="Assign students to inspect their mentoring notes and goals."
-            />
-          ) : (
-            pagedMentoringRecords.map((entry) => (
-              <Card key={entry.student.id}>
+            monitoring.organizations.map((organization) => (
+              <Card key={organization.organizationId}>
                 <CardHeader>
-                  <CardTitle>{mentorStudentDisplayName(entry.student)}</CardTitle>
-                  <CardDescription>
-                    {entry.summary.totalNotes} notes, {entry.summary.totalGoals} goals, {entry.summary.overdueGoals} overdue.
-                    {entry.currentlyAssigned ? "" : " Previously assigned."}
-                  </CardDescription>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <CardTitle>
+                        <Link
+                          className="underline-offset-4 hover:underline"
+                          to={`/organizations/${organization.organizationId}`}
+                        >
+                          {organization.organizationName}
+                        </Link>
+                      </CardTitle>
+                      <CardDescription>
+                        {organization.studentCount} students · {organization.openPullRequests} open PRs ·{" "}
+                        {organization.reviewedPullRequests} reviewed · {organization.pendingPullRequests} pending ·{" "}
+                        {organization.mergedPullRequests} merged
+                      </CardDescription>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setExpandedOrgId((current) =>
+                            current === organization.organizationId ? null : organization.organizationId,
+                          )
+                        }
+                      >
+                        {expandedOrgId === organization.organizationId ? "Hide students" : "Show students"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setRemoveTarget({
+                            organizationId: organization.organizationId,
+                            name: organization.organizationName,
+                          })
+                        }
+                      >
+                        Remove assignment
+                      </Button>
+                    </div>
+                  </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <MentorMentoringSummary summary={entry.summary} />
-                  <MentorGoalsSection
-                    goals={entry.goals}
-                    mentorId={mentor.id}
-                    studentId={entry.student.id}
-                    sectionId={`student-goals-${entry.student.id}`}
-                  />
-                  <MentorMentoringHistory
-                    notes={entry.notes}
-                    mentorId={mentor.id}
-                    studentId={entry.student.id}
-                    authorName={mentor.full_name}
-                    sectionId={`student-notes-${entry.student.id}`}
-                  />
+                <CardContent className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    {organization.noteCount} notes, {organization.meetingCount} meeting records,{" "}
+                    {organization.goalsCreated} goals created, {organization.goalsCompleted} completed,{" "}
+                    {organization.goalsPending} pending, {organization.goalsOverdue} overdue.
+                    {organization.lastMentoringActivity
+                      ? ` Last mentoring activity ${formatUtcDateTime(organization.lastMentoringActivity)}.`
+                      : " No mentoring activity recorded yet."}
+                  </p>
+                  {expandedOrgId === organization.organizationId ? (
+                    organization.students.length === 0 ? (
+                      <EmptyState
+                        title="No current activity"
+                        description="No enrolled student currently has mapped contribution activity in this organization."
+                      />
+                    ) : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Student</TableHead>
+                            <TableHead>Open PRs</TableHead>
+                            <TableHead>Reviewed</TableHead>
+                            <TableHead>Pending</TableHead>
+                            <TableHead>Merged PRs</TableHead>
+                            <TableHead>Last activity</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {organization.students.map((student) => (
+                            <TableRow key={student.studentId}>
+                              <TableCell>
+                                <Link
+                                  className="underline-offset-4 hover:underline"
+                                  to={`/students/${student.studentId}`}
+                                >
+                                  {student.studentName}
+                                </Link>
+                              </TableCell>
+                              <TableCell>{student.openPullRequests}</TableCell>
+                              <TableCell>{student.reviewedPullRequests}</TableCell>
+                              <TableCell>{student.pendingPullRequests}</TableCell>
+                              <TableCell>{student.mergedPullRequests}</TableCell>
+                              <TableCell>{formatUtcDate(student.lastActivityAt)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )
+                  ) : null}
                 </CardContent>
               </Card>
             ))
           )}
-          {mentoringRecords.length > recordPageSize ? (
+
+          <section className="space-y-3">
+            <h3 className="text-lg font-medium">Assign an organization</h3>
+            {unassigned.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No unassigned organizations currently have mapped activity.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Organization</TableHead>
+                    <TableHead>Students</TableHead>
+                    <TableHead>Open PRs</TableHead>
+                    <TableHead></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {unassigned.map((organization) => (
+                    <TableRow key={organization.organization_id}>
+                      <TableCell>
+                        <Link
+                          className="underline-offset-4 hover:underline"
+                          to={`/organizations/${organization.organization_id}`}
+                        >
+                          {organization.name}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{organization.student_count}</TableCell>
+                      <TableCell>{organization.open_pull_requests}</TableCell>
+                      <TableCell>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={!mentor.is_active || assigningId === organization.organization_id}
+                          onClick={() => void handleAssign(organization.organization_id)}
+                        >
+                          Assign
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </section>
+        </TabsContent>
+
+        <TabsContent value="history" className="space-y-3">
+          {monitoring.assignmentHistory.length === 0 ? (
+            <EmptyState
+              title="No assignment history"
+              description="Organization assignments and reassignments will appear here."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Organization</TableHead>
+                  <TableHead>Assigned</TableHead>
+                  <TableHead>Unassigned</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pagedHistory.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>
+                      <Link
+                        className="underline-offset-4 hover:underline"
+                        to={`/organizations/${row.organization_id}`}
+                      >
+                        {directoryById.get(row.organization_id)?.name ?? "Organization"}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{formatUtcDateTime(row.assigned_at)}</TableCell>
+                    <TableCell>{row.unassigned_at ? formatUtcDateTime(row.unassigned_at) : "—"}</TableCell>
+                    <TableCell>{row.is_active ? "Active" : "Closed"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {monitoring.assignmentHistory.length > historyPageSize ? (
             <PaginationBar
-              page={safeRecordPage}
-              pageSize={recordPageSize}
-              total={mentoringRecords.length}
-              onPageChange={setRecordPage}
+              page={safeHistoryPage}
+              pageSize={historyPageSize}
+              total={monitoring.assignmentHistory.length}
+              onPageChange={setHistoryPage}
             />
           ) : null}
+        </TabsContent>
+
+        <TabsContent value="legacy" className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            These records were stored before organization-specific mentoring and could not be mapped confidently.
+            They remain visible for administrator review.
+          </p>
+          {!hasLegacyRecords ? (
+            <EmptyState
+              title="No historical records requiring review"
+              description="Unscoped notes, goals, and pull request reviews will appear here when they exist."
+            />
+          ) : (
+            <>
+              {monitoring.legacyReviews.length > 0 ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Unscoped pull request reviews</CardTitle>
+                    <CardDescription>
+                      {monitoring.legacyReviews.length} review records have no organization context.
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+              ) : null}
+              {monitoring.legacyGoals.length > 0 || monitoring.legacyNotes.length > 0 ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Unscoped notes and goals</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <MentorGoalsSection
+                      goals={monitoring.legacyGoals}
+                      mentorId={mentor.id}
+                      studentId={monitoring.legacyGoals[0]?.student_id ?? monitoring.legacyNotes[0]?.student_id ?? ""}
+                    />
+                    <MentorMentoringHistory
+                      notes={monitoring.legacyNotes}
+                      mentorId={mentor.id}
+                      studentId={monitoring.legacyNotes[0]?.student_id ?? monitoring.legacyGoals[0]?.student_id ?? ""}
+                      authorName={mentor.full_name}
+                    />
+                  </CardContent>
+                </Card>
+              ) : null}
+            </>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -621,21 +518,12 @@ export function MentorDetailPage() {
         onOpenChange={setFormOpen}
         onSubmit={handleSave}
       />
-      <AssignStudentsDialog
-        open={assignOpen}
-        mentorName={mentor.full_name}
-        students={unassigned}
-        submitting={assigning}
-        error={assignError}
-        onOpenChange={setAssignOpen}
-        onSubmit={handleAssign}
-      />
       <ConfirmDialog
         open={Boolean(removeTarget)}
-        title="Remove assignment"
+        title="Remove organization assignment"
         description={
           removeTarget
-            ? `${mentorStudentDisplayName(removeTarget)} will become unassigned. The previous assignment stays in history.`
+            ? `${removeTarget.name} will become unassigned. The previous assignment stays in history.`
             : "This assignment will be removed."
         }
         confirmLabel="Remove assignment"

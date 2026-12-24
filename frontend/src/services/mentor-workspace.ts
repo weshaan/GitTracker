@@ -68,6 +68,7 @@ export type PendingPrReviewItem = {
   htmlUrl: string
   createdAt: string
   openFor: string
+  organizationId?: string
 }
 
 export type MentorStudentCard = AssignedStudent & {
@@ -88,6 +89,7 @@ export type MentorDashboardGoalItem = {
   dueDate: string
   status: MentorStudentGoal["status"]
   priority: MentorStudentGoal["priority"]
+  organizationId?: string | null
 }
 
 export type MentorDashboardRecordItem = {
@@ -143,6 +145,10 @@ export type MentorStudentWorkspace = {
   notes: MentorStudentNote[]
   goals: MentorStudentGoal[]
   mentoringSummary: MentoringSummary
+  organizationId?: string
+  organizationName?: string
+  legacyNotes?: MentorStudentNote[]
+  legacyGoals?: MentorStudentGoal[]
 }
 
 type StudentJoin = {

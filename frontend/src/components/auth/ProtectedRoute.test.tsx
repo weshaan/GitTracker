@@ -29,7 +29,10 @@ function renderRoutes(initialPath: string) {
         <Route element={<MentorRoute />}>
           <Route path="/mentor" element={<div>Mentor workspace</div>} />
           <Route path="/mentor/activity" element={<div>Mentor student activity</div>} />
-          <Route path="/mentor/students/:studentId" element={<div>Mentor student workspace</div>} />
+          <Route
+            path="/mentor/organizations/:organizationId/students/:studentId"
+            element={<div>Mentor student workspace</div>}
+          />
           <Route path="/mentor/gsoc-organizations" element={<div>Mentor GSoC organisations</div>} />
         </Route>
       </Routes>
@@ -206,7 +209,7 @@ describe("route protection", () => {
         isMentor: true,
       }),
     )
-    renderRoutes("/mentor/students/student-1")
+    renderRoutes("/mentor/organizations/org-1/students/student-1")
     expect(screen.getByText("Mentor student workspace")).toBeInTheDocument()
   })
 
@@ -218,7 +221,7 @@ describe("route protection", () => {
         isAdmin: true,
       }),
     )
-    renderRoutes("/mentor/students/student-1")
+    renderRoutes("/mentor/organizations/org-1/students/student-1")
     expect(screen.getByText("Dashboard screen")).toBeInTheDocument()
   })
 })

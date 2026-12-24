@@ -20,6 +20,7 @@ function note(overrides: Partial<MentorStudentNote> & Pick<MentorStudentNote, "i
   return {
     mentor_id: "mentor-1",
     student_id: "student-1",
+    organization_id: "org-1",
     note_type: "general",
     content: "Noted progress.",
     created_by: "user-1",
@@ -37,7 +38,7 @@ describe("MentorMentoringHistory", () => {
 
   it("shows the empty state and newest notes first", () => {
     const { rerender } = render(
-      <MentorMentoringHistory notes={[]} mentorId="mentor-1" studentId="student-1" authorName="Priya Shah" canEdit />,
+      <MentorMentoringHistory notes={[]} mentorId="mentor-1" studentId="student-1" organizationId="org-1" authorName="Priya Shah" canEdit />,
     )
 
     expect(
@@ -57,6 +58,7 @@ describe("MentorMentoringHistory", () => {
         ]}
         mentorId="mentor-1"
         studentId="student-1"
+        organizationId="org-1"
         authorName="Priya Shah"
         canEdit
       />,
@@ -86,6 +88,7 @@ describe("MentorMentoringHistory", () => {
         ]}
         mentorId="mentor-1"
         studentId="student-1"
+        organizationId="org-1"
         authorName="Priya Shah"
         canEdit
         onChanged={onChanged}
@@ -103,6 +106,7 @@ describe("MentorMentoringHistory", () => {
     expect(createMentorStudentNote).toHaveBeenCalledWith({
       mentorId: "mentor-1",
       studentId: "student-1",
+      organizationId: "org-1",
       noteType: "general",
       title: "",
       content: "Follow up on the first pull request.",

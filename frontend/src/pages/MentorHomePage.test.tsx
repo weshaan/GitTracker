@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MentorHomePage } from "@/pages/MentorHomePage"
-import { loadMentorDashboard } from "@/services/mentor-workspace"
+import { loadMentorOrganizationDashboard } from "@/services/mentor-organization-workspace"
 import type { AuthContextValue } from "@/types/auth"
 
 const useAuthMock = vi.fn<() => AuthContextValue>()
@@ -12,15 +12,9 @@ vi.mock("@/hooks/auth-context", () => ({
   useAuth: () => useAuthMock(),
 }))
 
-vi.mock("@/services/mentor-workspace", async () => {
-  const actual = await vi.importActual<typeof import("@/services/mentor-workspace")>(
-    "@/services/mentor-workspace",
-  )
-  return {
-    ...actual,
-    loadMentorDashboard: vi.fn(),
-  }
-})
+vi.mock("@/services/mentor-organization-workspace", () => ({
+  loadMentorOrganizationDashboard: vi.fn(),
+}))
 
 function mentorAuth(): AuthContextValue {
   return {
@@ -44,62 +38,35 @@ function mentorAuth(): AuthContextValue {
   }
 }
 
-const assignedStudent = {
-  id: "student-1",
-  full_name: "Ada Lovelace",
-  github_username: "adalovelace",
-  github_name: null,
-  profile_url: "https://github.com/adalovelace",
-  avatar_url: null,
-  is_active: true,
-  cohort_id: "cohort-1",
-  cohorts: { id: "cohort-1", name: "Alpha" },
-  assigned_at: "2026-12-22T00:00:00.000Z",
-  assignment_id: "assignment-1",
-  stats: {
-    totalPullRequests: 4,
-    openPullRequests: 2,
-    mergedPullRequests: 1,
-    closedPullRequests: 1,
-    totalIssues: 0,
-    openIssues: 0,
-    closedIssues: 0,
-    totalCommits: 3,
-    organizationCount: 1,
-    lastActivityAt: "2026-12-20T00:00:00.000Z",
+const emptyDashboard = {
+  students: [],
+  assignedStudentCount: 0,
+  assignedOrganizationCount: 0,
+  mergedPullRequestCount: 0,
+  organizationGroups: [],
+  openPullRequestCount: 0,
+  organizationCount: 0,
+  recentlyUpdatedStudents: [],
+  reviewSummary: {
+    openPullRequests: 0,
+    reviewedPullRequests: 0,
+    pendingPullRequests: 0,
+    completionPercent: null,
   },
-  reviewedPullRequests: 1,
-  pendingPullRequests: 1,
-  openGoals: 2,
-  overdueGoals: 1,
-  noteCount: 1,
-  lastNoteAt: "2026-12-20T10:00:00.000Z",
+  pendingReviews: [],
+  recentlyUpdatedRecords: [],
+  approachingGoals: [],
+  overdueGoals: [],
+  studentsNeedingCheckIn: [],
 }
 
 describe("MentorHomePage", () => {
   beforeEach(() => {
     useAuthMock.mockReturnValue(mentorAuth())
-    vi.mocked(loadMentorDashboard).mockResolvedValue({
-      students: [],
-      assignedStudentCount: 0,
-      openPullRequestCount: 0,
-      organizationCount: 0,
-      recentlyUpdatedStudents: [],
-      reviewSummary: {
-        openPullRequests: 0,
-        reviewedPullRequests: 0,
-        pendingPullRequests: 0,
-        completionPercent: null,
-      },
-      pendingReviews: [],
-      recentlyUpdatedRecords: [],
-      approachingGoals: [],
-      overdueGoals: [],
-      studentsNeedingCheckIn: [],
-    })
+    vi.mocked(loadMentorOrganizationDashboard).mockResolvedValue(emptyDashboard)
   })
 
-  it("shows the assigned student grid empty state", async () => {
+  it("shows the assigned organization empty state", async () => {
     render(
       <MemoryRouter>
         <MentorHomePage />
@@ -109,30 +76,44 @@ describe("MentorHomePage", () => {
     expect(screen.getByText("My Students")).toBeInTheDocument()
     expect(
       await screen.findByText(
-        "You don't have any students assigned yet. Contact an administrator for student allocation.",
+        "You don't have any organizations assigned yet. Contact an administrator for organization allocation.",
       ),
     ).toBeInTheDocument()
-    expect(loadMentorDashboard).toHaveBeenCalledWith("mentor-1")
+    expect(loadMentorOrganizationDashboard).toHaveBeenCalledWith("mentor-1")
   })
 
-  it("opens an assigned student profile from the grid", async () => {
-    vi.mocked(loadMentorDashboard).mockResolvedValue({
+  it("groups students by organization and opens the organization student profile", async () => {
+    vi.mocked(loadMentorOrganizationDashboard).mockResolvedValue({
+      ...emptyDashboard,
       assignedStudentCount: 1,
-      openPullRequestCount: 2,
+      assignedOrganizationCount: 1,
       organizationCount: 1,
-      recentlyUpdatedStudents: [],
-      reviewSummary: {
-        openPullRequests: 2,
-        reviewedPullRequests: 1,
-        pendingPullRequests: 1,
-        completionPercent: 50,
-      },
-      pendingReviews: [],
-      recentlyUpdatedRecords: [],
-      approachingGoals: [],
-      overdueGoals: [],
-      studentsNeedingCheckIn: [],
-      students: [assignedStudent],
+      organizationGroups: [
+        {
+          organizationId: "org-1",
+          organizationName: "Org A",
+          students: [
+            {
+              id: "student-1",
+              cohort_id: "cohort-1",
+              github_username: "adalovelace",
+              github_user_id: 1,
+              full_name: "Ada Lovelace",
+              github_name: null,
+              avatar_url: null,
+              profile_url: "https://github.com/adalovelace",
+              is_active: true,
+              enrolled_at: "2026-12-01T00:00:00.000Z",
+              created_at: "2026-12-01T00:00:00.000Z",
+              updated_at: "2026-12-01T00:00:00.000Z",
+              openPullRequests: 2,
+              reviewedPullRequests: 1,
+              mergedPullRequests: 3,
+              lastActivityAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
     })
 
     render(
@@ -141,11 +122,8 @@ describe("MentorHomePage", () => {
       </MemoryRouter>,
     )
 
-    const card = await screen.findByRole("link", { name: /Ada Lovelace/ })
-    expect(card).toHaveAttribute("href", "/mentor/students/student-1")
-    expect(screen.getByText("adalovelace")).toBeInTheDocument()
-    expect(screen.getByText("Open PRs")).toBeInTheDocument()
-    expect(screen.getByText("Awaiting review")).toBeInTheDocument()
-    expect(screen.getByText("Open goals")).toBeInTheDocument()
+    expect(await screen.findByText("Org A")).toBeInTheDocument()
+    const studentLink = screen.getByRole("link", { name: "Ada Lovelace" })
+    expect(studentLink).toHaveAttribute("href", "/mentor/organizations/org-1/students/student-1")
   })
 })

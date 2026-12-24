@@ -1,109 +1,128 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
-import { PaginationBar } from "@/components/layout/PaginationBar"
-import { MentorStudentAvatar } from "@/components/mentors/MentorStudentAvatar"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { useAuth } from "@/hooks/auth-context"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
-import { pageCount, paginate } from "@/lib/pagination"
-import { loadMentorDashboard } from "@/services/mentor-workspace"
+import { loadMentorOrganizationDashboard } from "@/services/mentor-organization-workspace"
 import { mentorStudentDisplayName } from "@/services/mentors"
-
-const STUDENT_PAGE_SIZE = 12
-
-function clampPage(page: number, total: number, pageSize: number): number {
-  return Math.min(page, pageCount(total, pageSize))
-}
 
 export function MentorHomePage() {
   const { mentor } = useAuth()
-  const [studentPage, setStudentPage] = useState(1)
+  const [search, setSearch] = useState("")
   const state = useAsync(async () => {
     if (!mentor?.id) {
-      return { students: [] }
+      return null
     }
-    return loadMentorDashboard(mentor.id)
+    return loadMentorOrganizationDashboard(mentor.id)
   }, mentor?.id ?? "mentor-home")
 
-  const students = state.status === "success" && state.data ? state.data.students : []
-  const studentSafePage = clampPage(studentPage, students.length, STUDENT_PAGE_SIZE)
-  const pagedStudents = paginate(students, studentSafePage, STUDENT_PAGE_SIZE)
+  const groups = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return (state.data?.organizationGroups ?? []).map((group) => ({
+      ...group,
+      students: group.students.filter((student) => {
+        if (!query) {
+          return true
+        }
+        return (
+          mentorStudentDisplayName(student).toLowerCase().includes(query) ||
+          student.github_username.toLowerCase().includes(query) ||
+          group.organizationName.toLowerCase().includes(query)
+        )
+      }),
+    }))
+  }, [search, state.data?.organizationGroups])
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="My Students"
-        description="Open an assigned student to review pull requests, add goals, and record notes."
+        description="Students appear here when they have contribution activity in an organization assigned to you."
       />
 
       {state.status === "loading" ? <LoadingBlock rows={6} /> : null}
       {state.status === "error" ? (
-        <ErrorState message={state.error ?? "Unable to load assigned students."} onRetry={state.reload} />
+        <ErrorState message={state.error ?? "Unable to load assigned organizations."} onRetry={state.reload} />
       ) : null}
 
-      {state.status === "success" && students.length === 0 ? (
+      {state.status === "success" && (state.data?.assignedOrganizationCount ?? 0) === 0 ? (
         <EmptyState
-          title="No students assigned"
-          description="You don't have any students assigned yet. Contact an administrator for student allocation."
+          title="No organizations assigned"
+          description="You don't have any organizations assigned yet. Contact an administrator for organization allocation."
         />
       ) : null}
 
-      {pagedStudents.length > 0 ? (
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {pagedStudents.map((student) => {
-              const displayName = mentorStudentDisplayName(student)
-              return (
+      {state.status === "success" && (state.data?.assignedOrganizationCount ?? 0) > 0 ? (
+        <div className="space-y-6">
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search students or organizations"
+            aria-label="Search students or organizations"
+          />
+          {groups.map((group) => (
+            <section key={group.organizationId} className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-lg font-medium">{group.organizationName}</h3>
                 <Link
-                  key={student.id}
-                  to={`/mentor/students/${student.id}`}
-                  className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="text-sm underline-offset-4 hover:underline"
+                  to={`/mentor/organizations/${group.organizationId}`}
                 >
-                  <Card className="h-full transition-colors hover:bg-muted/40">
-                    <CardHeader className="flex flex-row items-center gap-3">
-                      <MentorStudentAvatar name={displayName} avatarUrl={student.avatar_url} />
-                      <div className="min-w-0">
-                        <CardTitle className="truncate">{displayName}</CardTitle>
-                        <p className="truncate text-sm text-muted-foreground">{student.github_username}</p>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="grid grid-cols-2 gap-2 text-sm">
-                      <p>
-                        <span className="text-muted-foreground">Open PRs</span>
-                        <span className="mt-0.5 block font-medium">{student.stats.openPullRequests}</span>
-                      </p>
-                      <p>
-                        <span className="text-muted-foreground">Awaiting review</span>
-                        <span className="mt-0.5 block font-medium">{student.pendingPullRequests}</span>
-                      </p>
-                      <p>
-                        <span className="text-muted-foreground">Open goals</span>
-                        <span className="mt-0.5 block font-medium">{student.openGoals}</span>
-                      </p>
-                      <p>
-                        <span className="text-muted-foreground">Last activity</span>
-                        <span className="mt-0.5 block font-medium">{formatUtcDate(student.stats.lastActivityAt)}</span>
-                      </p>
-                    </CardContent>
-                  </Card>
+                  Open organization
                 </Link>
-              )
-            })}
-          </div>
-          {students.length > STUDENT_PAGE_SIZE ? (
-            <PaginationBar
-              page={studentSafePage}
-              pageSize={STUDENT_PAGE_SIZE}
-              total={students.length}
-              onPageChange={setStudentPage}
-            />
-          ) : null}
+              </div>
+              {group.students.length === 0 ? (
+                <EmptyState
+                  title="No current activity"
+                  description="No enrolled student currently has mapped contribution activity in this organization."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Open PRs</TableHead>
+                      <TableHead>Reviewed</TableHead>
+                      <TableHead>Merged PRs</TableHead>
+                      <TableHead>Last activity</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {group.students.map((student) => (
+                      <TableRow key={`${group.organizationId}:${student.id}`}>
+                        <TableCell>
+                          <Link
+                            className="font-medium underline-offset-4 hover:underline"
+                            to={`/mentor/organizations/${group.organizationId}/students/${student.id}`}
+                          >
+                            {mentorStudentDisplayName(student)}
+                          </Link>
+                        </TableCell>
+                        <TableCell>{student.openPullRequests}</TableCell>
+                        <TableCell>{student.reviewedPullRequests}</TableCell>
+                        <TableCell>{student.mergedPullRequests}</TableCell>
+                        <TableCell>{formatUtcDate(student.lastActivityAt)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </section>
+          ))}
         </div>
       ) : null}
     </div>

@@ -40,6 +40,7 @@ DEPLOYMENT.md             Exact Vercel and production procedure
 versions.md               Version index
 versions/version 1/       Version 1 notes, one file per commit
 versions/version 2/       Version 2 notes, one file per commit
+versions/version 3/       Version 3 notes, one file per commit
 ```
 
 ## Prerequisites
@@ -108,6 +109,7 @@ versions/version 2/       Version 2 notes, one file per commit
    - `supabase/migrations/20261222220000_mentor_student_notes_goals.sql`
    - `supabase/migrations/20261223120000_phase7_role_dashboards.sql`
    - `supabase/migrations/20261223130000_phase7_active_admin_rpcs.sql`
+   - `supabase/migrations/20261224100000_phase8_organization_mentoring.sql`
 
 5. Disable public registration in **Authentication → Providers → Email**. Keep anonymous sign-ins disabled.
 
@@ -173,17 +175,18 @@ From `frontend/`:
 - Administrator access to tracker data still requires `public.is_admin()`.
 - Mentor accounts are created only through the `provision-mentor` Edge Function. Mentors cannot create administrator accounts or change their own role.
 - Administrators invite mentors from `/mentors`. The function sends an email invitation so the mentor sets their own password at `/setup-password`. Permanent passwords are never shown to administrators.
-- Administrators assign students to mentors from `/mentors`, a mentor detail page, or student management. A student can have only one active primary mentor. Removing or changing an assignment keeps the previous row as history.
-- Mentors can read cohort student activity and GSoC organisation mapping. Mentoring writes stay limited to currently assigned students.
-- Mentors open `/mentor` for assigned-student reviews and goals, `/mentor/activity` for cohort student activity, `/mentor/students` for the assigned-student grid, and `/mentor/gsoc-organizations` for the read-only GSoC organisation list. GSoC mode is available in the mentor header.
-- Mentors mark stored pull requests reviewed or pending from the student workspace. Review status is independent of GitHub open, closed, or merged state, and every change is kept in review history.
+- Administrators assign GSoC organizations to mentors from `/mentors`, `/mentors/:mentorId`, `/organizations`, or `/organizations/:organizationId`. An organization can have only one active mentor. Removing or changing an assignment keeps the previous row as history.
+- A student appears in a mentor workspace when that student has mapped pull request, issue, or commit activity in an organization assigned to the mentor. The same student can appear under more than one organization.
+- Mentors can read cohort student activity and GSoC organisation mapping. Mentoring writes stay limited to students in currently assigned organizations.
+- Mentors open `/mentor` for assigned-organization reviews and goals, `/mentor/activity` for cohort student activity, `/mentor/students` for students grouped by assigned organization, `/mentor/organizations` for assigned organizations, and `/mentor/gsoc-organizations` for the read-only GSoC organisation list. GSoC mode is available in the mentor header.
+- Mentors mark stored pull requests reviewed or pending from the organization-scoped student workspace. Review status is independent of GitHub open, closed, or merged state, and every change is kept in review history.
 - Administrators can inspect mentor review progress from a mentor detail page.
-- Mentors record separate remarks, meeting notes, and goals for assigned students. Notes stay with the mentor who wrote them, including after a student is reassigned.
-- Administrators can inspect mentoring notes and goals from a mentor detail page.
+- Mentors record separate remarks, meeting notes, and goals for students in assigned organizations. Notes stay with the mentor who wrote them, including after an organization is reassigned.
+- Administrators can inspect mentoring notes and goals from a mentor detail page. Historical records that could not be mapped to an organization stay unscoped and remain visible to administrators.
 
 ## Database
 
-Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`. Student allocation adds `mentor_students`. Manual mentor review tracking adds `mentor_pr_reviews` and `mentor_pr_review_events`. Mentoring records add `mentor_student_notes` and `mentor_student_goals`.
+Milestone 1 creates `admins`, `cohorts`, `students`, `repositories`, `pull_requests`, `issues`, `commits`, `reviews`, `daily_snapshots`, `sync_runs`, and `student_sync_states`. GSoC mode adds `gsoc_organizations` and `gsoc_repositories`. Mentor authentication adds `mentors`. Earlier student allocation added `mentor_students`. Organization allocation adds `mentor_organizations`. Manual mentor review tracking adds `mentor_pr_reviews` and `mentor_pr_review_events`. Mentoring records add `mentor_student_notes` and `mentor_student_goals`.
 
 `students.github_user_id` is the long-term GitHub identity because usernames can change.
 

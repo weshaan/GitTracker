@@ -25,6 +25,7 @@ export function MentorMentoringHistory({
   notes,
   mentorId,
   studentId,
+  organizationId,
   authorName,
   canEdit = false,
   onChanged,
@@ -33,6 +34,7 @@ export function MentorMentoringHistory({
   notes: MentorStudentNote[]
   mentorId: string
   studentId: string
+  organizationId?: string | null
   authorName: string
   canEdit?: boolean
   onChanged?: () => void
@@ -61,9 +63,13 @@ export function MentorMentoringHistory({
         await updateMentorStudentNote(editing.id, values)
         setNotice("Mentoring note updated.")
       } else {
+        if (!organizationId) {
+          throw new Error("Mentoring notes require an organization.")
+        }
         await createMentorStudentNote({
           mentorId,
           studentId,
+          organizationId,
           ...values,
         })
         setNotice("Mentoring note added.")

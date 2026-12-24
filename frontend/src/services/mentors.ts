@@ -26,6 +26,7 @@ function asMentor(row: unknown): MentorProfile {
   return {
     ...mentor,
     assigned_student_count: mentor.assigned_student_count ?? 0,
+    assigned_organization_count: mentor.assigned_organization_count ?? 0,
   }
 }
 
@@ -124,23 +125,35 @@ export async function listMentors(): Promise<MentorProfile[]> {
   const mentors = await fetchAllRows<MentorProfile>((from, to) =>
     client.from("mentors").select(MENTOR_SELECT).order("full_name").range(from, to),
   )
-  const assignments = await fetchAllRows<Pick<MentorAssignment, "mentor_id">>((from, to) =>
-    client
-      .from("mentor_students")
-      .select("mentor_id")
-      .is("unassigned_at", null)
-      .range(from, to),
-  )
+  const [assignments, membership] = await Promise.all([
+    fetchAllRows<{ mentor_id: string; organization_id: string }>((from, to) =>
+      client
+        .from("mentor_organizations")
+        .select("mentor_id, organization_id")
+        .eq("is_active", true)
+        .range(from, to),
+    ),
+    fetchAllRows<{ mentor_id: string; student_id: string }>((from, to) =>
+      client.from("mentor_organization_students").select("mentor_id, student_id").range(from, to),
+    ),
+  ])
 
-  const counts = new Map<string, number>()
+  const organizationCounts = new Map<string, number>()
   for (const assignment of assignments) {
-    counts.set(assignment.mentor_id, (counts.get(assignment.mentor_id) ?? 0) + 1)
+    organizationCounts.set(assignment.mentor_id, (organizationCounts.get(assignment.mentor_id) ?? 0) + 1)
+  }
+  const studentsByMentor = new Map<string, Set<string>>()
+  for (const row of membership) {
+    const current = studentsByMentor.get(row.mentor_id) ?? new Set<string>()
+    current.add(row.student_id)
+    studentsByMentor.set(row.mentor_id, current)
   }
 
   return mentors.map((mentor) =>
     asMentor({
       ...mentor,
-      assigned_student_count: counts.get(mentor.id) ?? 0,
+      assigned_student_count: studentsByMentor.get(mentor.id)?.size ?? 0,
+      assigned_organization_count: organizationCounts.get(mentor.id) ?? 0,
     }),
   )
 }
@@ -153,14 +166,25 @@ export async function getMentor(id: string): Promise<MentorProfile | null> {
     return null
   }
 
-  const { count, error: countError } = await client
-    .from("mentor_students")
-    .select("id", { count: "exact", head: true })
-    .eq("mentor_id", id)
-    .is("unassigned_at", null)
-  throwIfError(countError, "Unable to count assigned students.")
+  const [assignments, membership] = await Promise.all([
+    fetchAllRows<{ organization_id: string }>((from, to) =>
+      client
+        .from("mentor_organizations")
+        .select("organization_id")
+        .eq("mentor_id", id)
+        .eq("is_active", true)
+        .range(from, to),
+    ),
+    fetchAllRows<{ student_id: string }>((from, to) =>
+      client.from("mentor_organization_students").select("student_id").eq("mentor_id", id).range(from, to),
+    ),
+  ])
 
-  return asMentor({ ...(data as MentorProfile), assigned_student_count: count ?? 0 })
+  return asMentor({
+    ...(data as MentorProfile),
+    assigned_student_count: new Set(membership.map((row) => row.student_id)).size,
+    assigned_organization_count: assignments.length,
+  })
 }
 
 export async function updateMentor(

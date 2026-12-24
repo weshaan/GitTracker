@@ -1,8 +1,8 @@
 import { classifyPullRequest } from "@/lib/metrics"
+import { mapRepositoryToOrganization } from "@/lib/gsoc-organization-map"
 import {
   canonicalRepositoryIdentity,
   normalizeGithubOwner,
-  repositoryIdentity,
 } from "@/lib/gsoc-github"
 import type {
   Commit,
@@ -198,36 +198,22 @@ function organizationForRepository(
   organizations: GsocOrganization[],
   registeredRepositories: GsocRepository[],
 ): { key: string; name: string; kind: OrganizationKind } {
-  const identity = canonicalRepositoryIdentity(repository)
-  const owner = repository.owner?.trim()
-    ? normalizeGithubOwner(repository.owner)
-    : identity?.split("/")[0] ?? ""
-
-  const visibleRegistered = registeredRepositories.filter((row) => !row.admin_removed)
-  const registered = identity
-    ? visibleRegistered.find(
-        (row) => repositoryIdentity(row.github_owner, row.github_repo) === identity,
-      )
-    : undefined
-  if (registered) {
-    const organization = organizations.find((row) => row.id === registered.organization_id)
+  const mapping = mapRepositoryToOrganization(repository, organizations, registeredRepositories)
+  if (mapping.organizationId) {
+    const organization = organizations.find((row) => row.id === mapping.organizationId)
     if (organization) {
       return { key: `gsoc:${organization.id}`, name: organization.name, kind: "gsoc" }
     }
   }
 
-  if (owner) {
-    const verified = organizations
-      .filter((organization) =>
-        (organization.verified_owners ?? []).some((value) => normalizeGithubOwner(value) === owner),
-      )
-      .sort((left, right) => left.name.localeCompare(right.name))[0]
-    if (verified) {
-      return { key: `gsoc:${verified.id}`, name: verified.name, kind: "gsoc" }
-    }
-  }
-
-  const fallbackName = repository.owner?.trim() || owner || "Unknown owner"
+  const identity = canonicalRepositoryIdentity(repository)
+  const owner = repository.owner?.trim()
+    ? normalizeGithubOwner(repository.owner)
+    : identity?.split("/")[0] ?? ""
+  const fallbackName =
+    mapping.status === "ambiguous"
+      ? "Unmapped ambiguous repository"
+      : repository.owner?.trim() || owner || "Unknown owner"
   return { key: `other:${owner || fallbackName.toLowerCase()}`, name: fallbackName, kind: "other" }
 }
 

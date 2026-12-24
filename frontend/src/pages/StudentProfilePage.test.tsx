@@ -42,12 +42,12 @@ vi.mock("@/hooks/auth-context", () => ({
     isMentor: false,
   }),
 }))
-vi.mock("@/services/mentors", () => ({
-  getActiveAssignmentForStudent: vi.fn(),
-  listAssignedStudents: vi.fn(),
-  listMentors: vi.fn(),
-  assignStudentsToMentor: vi.fn(),
-  unassignStudent: vi.fn(),
+vi.mock("@/services/organizations", () => ({
+  listStudentOrganizationActivity: vi.fn(),
+  listMentorOrganizationStudents: vi.fn(),
+}))
+vi.mock("@/services/gsoc-organizations", () => ({
+  listGsocOrganizations: vi.fn(),
 }))
 
 import { listCohorts } from "@/services/cohorts"
@@ -63,7 +63,8 @@ import {
 } from "@/services/contributions"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
-import { getActiveAssignmentForStudent, listAssignedStudents, listMentors } from "@/services/mentors"
+import { listGsocOrganizations } from "@/services/gsoc-organizations"
+import { listMentorOrganizationStudents, listStudentOrganizationActivity } from "@/services/organizations"
 import { getStudent, listStudents } from "@/services/students"
 
 describe("student profile data loading", () => {
@@ -85,9 +86,9 @@ describe("student profile data loading", () => {
       commits: [],
       reviews: [],
     })
-    vi.mocked(listMentors).mockResolvedValue([])
-    vi.mocked(listAssignedStudents).mockResolvedValue([])
-    vi.mocked(getActiveAssignmentForStudent).mockResolvedValue(null)
+    vi.mocked(listMentorOrganizationStudents).mockResolvedValue([])
+    vi.mocked(listStudentOrganizationActivity).mockResolvedValue([])
+    vi.mocked(listGsocOrganizations).mockResolvedValue([])
   })
 
   it("shows a not-found state when the student does not exist", async () => {
@@ -146,5 +147,6 @@ describe("student profile data loading", () => {
     expect(await screen.findByRole("heading", { name: "Ada Lovelace", level: 2 })).toBeInTheDocument()
     expect(screen.getByText(/@octocat/)).toBeInTheDocument()
     expect(screen.getByText("GitHub profile")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "GSoC Organizations" })).toBeInTheDocument()
   })
 })

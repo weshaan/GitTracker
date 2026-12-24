@@ -54,6 +54,7 @@ The hosted project already needs these migrations, in filename order:
 - `supabase/migrations/20261222220000_mentor_student_notes_goals.sql`
 - `supabase/migrations/20261223120000_phase7_role_dashboards.sql`
 - `supabase/migrations/20261223130000_phase7_active_admin_rpcs.sql`
+- `supabase/migrations/20261224100000_phase8_organization_mentoring.sql`
 
 Apply them with the Supabase CLI. Do not paste SQL into the dashboard, and do not reset the production database.
 
@@ -133,7 +134,7 @@ To create the first mentor:
 3. Enter the mentor name, email, and optional GitHub username.
 4. Confirm that Auth email delivery is configured so the invitation can be sent.
 5. The mentor opens the invitation, sets a password at `/setup-password`, and then signs in at `/login`.
-6. Assign students from `/mentors`, the mentor detail page, or student management.
+6. Assign organizations from `/mentors`, the mentor detail page, or `/organizations`.
 
 Mentor invitations need these Auth redirect URLs:
 

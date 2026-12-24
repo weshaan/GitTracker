@@ -27,7 +27,7 @@ import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
 import { pageCount, paginate } from "@/lib/pagination"
 import { countCohortPullRequestStates } from "@/services/contributions"
-import { loadMentorDashboard } from "@/services/mentor-workspace"
+import { loadMentorOrganizationDashboard } from "@/services/mentor-organization-workspace"
 import { mentorStudentDisplayName } from "@/services/mentors"
 import { listStudents } from "@/services/students"
 
@@ -49,6 +49,9 @@ export function MentorOverviewPage() {
       return {
         students: [],
         assignedStudentCount: 0,
+        assignedOrganizationCount: 0,
+        mergedPullRequestCount: 0,
+        organizationGroups: [],
         openPullRequestCount: 0,
         organizationCount: 0,
         recentlyUpdatedStudents: [],
@@ -65,7 +68,7 @@ export function MentorOverviewPage() {
         studentsNeedingCheckIn: [],
       }
     }
-    return loadMentorDashboard(mentor.id)
+    return loadMentorOrganizationDashboard(mentor.id)
   }, mentor?.id ?? "mentor-overview")
   const cohortState = useAsync(async () => {
     const students = await listStudents()
@@ -97,7 +100,7 @@ export function MentorOverviewPage() {
     <div className="space-y-6">
       <PageHeader
         title="Overview"
-        description="Cohort totals, assigned-student reviews, goals, and recent mentoring notes."
+        description="Cohort totals, assigned-organization reviews, goals, and recent mentoring notes."
       />
 
       {cohortState.status === "loading" ? <LoadingBlock rows={2} /> : null}
@@ -138,8 +141,10 @@ export function MentorOverviewPage() {
         <>
           <MetricCards
             items={[
-              { label: "Assigned students", value: String(dashboard.assignedStudentCount) },
+              { label: "Assigned organizations", value: String(dashboard.assignedOrganizationCount) },
+              { label: "Students", value: String(dashboard.assignedStudentCount) },
               { label: "Open pull requests", value: String(dashboard.reviewSummary.openPullRequests) },
+              { label: "Merged PRs", value: String(dashboard.mergedPullRequestCount) },
               { label: "Reviewed PRs", value: String(dashboard.reviewSummary.reviewedPullRequests) },
               { label: "Awaiting review", value: String(dashboard.reviewSummary.pendingPullRequests) },
               {
@@ -158,7 +163,7 @@ export function MentorOverviewPage() {
             <CardHeader>
               <CardTitle>Pending PR Reviews</CardTitle>
               <CardDescription>
-                Open pull requests from assigned students that you have not marked reviewed.
+                Open pull requests from assigned organizations that you have not marked reviewed.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -169,7 +174,7 @@ export function MentorOverviewPage() {
                   {pendingReviews.map((item) => (
                     <Link
                       key={item.pullRequestId}
-                      to={`/mentor/students/${item.studentId}#pull-requests`}
+                      to={`/mentor/organizations/${item.organizationId ?? ""}/students/${item.studentId}#pull-requests`}
                       className="block rounded-lg border p-3 transition-colors hover:bg-muted/40"
                     >
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
@@ -210,7 +215,7 @@ export function MentorOverviewPage() {
                   dashboard.recentlyUpdatedRecords.map((item) => (
                     <div key={item.studentId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <Link
-                        to={`/mentor/students/${item.studentId}#mentoring-history`}
+                        to="/mentor/students"
                         className="font-medium underline-offset-4 hover:underline"
                       >
                         {item.studentName}
@@ -237,7 +242,7 @@ export function MentorOverviewPage() {
                     {studentsNeedingCheckIn.map((item) => (
                       <div key={item.studentId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <Link
-                          to={`/mentor/students/${item.studentId}#mentoring-history`}
+                          to="/mentor/students"
                           className="font-medium underline-offset-4 hover:underline"
                         >
                           {item.studentName}
@@ -272,7 +277,11 @@ export function MentorOverviewPage() {
                     {approachingGoals.map((item) => (
                       <Link
                         key={item.goalId}
-                        to={`/mentor/students/${item.studentId}#goals`}
+                        to={
+                          item.organizationId
+                            ? `/mentor/organizations/${item.organizationId}/students/${item.studentId}#goals`
+                            : "/mentor/students"
+                        }
                         className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/40"
                       >
                         <p className="font-medium">{item.title}</p>
@@ -306,7 +315,11 @@ export function MentorOverviewPage() {
                     {overdueGoals.map((item) => (
                       <Link
                         key={item.goalId}
-                        to={`/mentor/students/${item.studentId}#goals`}
+                        to={
+                          item.organizationId
+                            ? `/mentor/organizations/${item.organizationId}/students/${item.studentId}#goals`
+                            : "/mentor/students"
+                        }
                         className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/40"
                       >
                         <p className="font-medium">{item.title}</p>
@@ -338,7 +351,7 @@ export function MentorOverviewPage() {
               <CardContent className="space-y-2">
                 {dashboard.recentlyUpdatedStudents.map((student) => (
                   <div key={student.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <Link to={`/mentor/students/${student.id}`} className="font-medium underline-offset-4 hover:underline">
+                    <Link to="/mentor/students" className="font-medium underline-offset-4 hover:underline">
                       {mentorStudentDisplayName(student)}
                     </Link>
                     <span className="text-muted-foreground">
@@ -350,10 +363,10 @@ export function MentorOverviewPage() {
             </Card>
           ) : null}
 
-          {dashboard.students.length === 0 ? (
+          {dashboard.assignedOrganizationCount === 0 ? (
             <EmptyState
-              title="No students assigned"
-              description="You don't have any students assigned yet. Contact an administrator for student allocation."
+              title="No organizations assigned"
+              description="You don't have any organizations assigned yet. Contact an administrator for organization allocation."
             />
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -361,7 +374,7 @@ export function MentorOverviewPage() {
               <Link to="/mentor/students" className="underline-offset-4 hover:underline">
                 My Students
               </Link>{" "}
-              to browse assigned students and open a student profile.
+              to browse students grouped by assigned organization.
             </p>
           )}
         </>

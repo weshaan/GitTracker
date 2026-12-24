@@ -12,9 +12,7 @@ import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
-import { AssignMentorDialog } from "@/components/mentors/AssignMentorDialog"
-import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { StudentOrganizationSummary } from "@/components/students/StudentOrganizationSummary"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -45,6 +43,8 @@ import {
   studentReportCsv,
 } from "@/lib/reports"
 import { studentDisplayName, unwrapSyncState } from "@/lib/students"
+import { listGsocOrganizations } from "@/services/gsoc-organizations"
+import { listMentorOrganizationStudents, listStudentOrganizationActivity } from "@/services/organizations"
 import { listCohorts } from "@/services/cohorts"
 import {
   countStudentPullRequestStates,
@@ -59,13 +59,6 @@ import {
   listReviewsReceived,
 } from "@/services/contributions"
 import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
-import {
-  assignStudentsToMentor,
-  getActiveAssignmentForStudent,
-  listAssignedStudents,
-  listMentors,
-  unassignStudent,
-} from "@/services/mentors"
 import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
 import { getStudent, listStudents } from "@/services/students"
@@ -104,13 +97,6 @@ export function StudentProfilePage({
   const [commitPage, setCommitPage] = useState(1)
   const [reviewPage, setReviewPage] = useState(1)
   const [reviewReceivedPage, setReviewReceivedPage] = useState(1)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [assignOpen, setAssignOpen] = useState(false)
-  const [assignError, setAssignError] = useState<string | null>(null)
-  const [assigning, setAssigning] = useState(false)
-  const [removeOpen, setRemoveOpen] = useState(false)
-  const [removing, setRemoving] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
 
   const state = useAsync(async () => {
     if (!studentId) {
@@ -126,8 +112,6 @@ export function StudentProfilePage({
     const [
       cohorts,
       students,
-      mentors,
-      assignment,
       repositories,
       snapshots,
       pullRequests,
@@ -138,12 +122,12 @@ export function StudentProfilePage({
       pullRequestCounts,
       contributed,
       records,
-      assignedStudents,
+      mentorMembership,
+      organizationActivity,
+      gsocOrganizations,
     ] = await Promise.all([
       listCohorts(),
       listStudents(),
-      readOnly ? Promise.resolve([]) : listMentors(),
-      readOnly ? Promise.resolve(null) : getActiveAssignmentForStudent(student.id),
       listRepositories(),
       gsocMode ? Promise.resolve([]) : listSnapshots({ range, studentIds: [student.id] }),
       listPullRequests({
@@ -190,7 +174,9 @@ export function StudentProfilePage({
             range,
           })
         : Promise.resolve(null),
-      readOnly && mentor?.id ? listAssignedStudents(mentor.id) : Promise.resolve([]),
+      readOnly && mentor?.id ? listMentorOrganizationStudents(mentor.id) : Promise.resolve([]),
+      listStudentOrganizationActivity(student.id),
+      listGsocOrganizations(),
     ])
 
     const rules = classification
@@ -204,8 +190,6 @@ export function StudentProfilePage({
       student,
       cohorts,
       students,
-      mentors,
-      assignment,
       repositories: gsocMode ? (classification?.gsocRepositories ?? []) : repositories,
       snapshots,
       pullRequests,
@@ -218,7 +202,9 @@ export function StudentProfilePage({
       records,
       classification,
       gsocMode,
-      assignedToCurrentMentor: assignedStudents.some((assigned) => assigned.id === student.id),
+      mentorMembership: mentorMembership.filter((row) => row.student_id === student.id),
+      organizationActivity,
+      gsocOrganizations,
     }
   }, `${studentId}-${readOnly}-${mentor?.id ?? ""}-${gsocMode}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
 
@@ -247,37 +233,11 @@ export function StudentProfilePage({
     )
   }
 
-  const { student, assignment, mentors } = state.data
-
-  async function handleAssignMentor(mentorId: string) {
-    setAssigning(true)
-    setAssignError(null)
-    try {
-      await assignStudentsToMentor(mentorId, [student.id])
-      setNotice("Mentor assignment saved.")
-      setAssignOpen(false)
-      state.reload()
-    } catch (caught) {
-      setAssignError(caught instanceof Error ? caught.message : "Unable to assign the mentor.")
-    } finally {
-      setAssigning(false)
-    }
-  }
-
-  async function handleRemoveMentor() {
-    setRemoving(true)
-    setActionError(null)
-    try {
-      await unassignStudent(student.id)
-      setNotice("Mentor assignment removed.")
-      setRemoveOpen(false)
-      state.reload()
-    } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "Unable to remove the mentor assignment.")
-    } finally {
-      setRemoving(false)
-    }
-  }
+  const { student } = state.data
+  const mentoringPath =
+    state.data.mentorMembership.length === 1
+      ? `/mentor/organizations/${state.data.mentorMembership[0].organization_id}/students/${student.id}`
+      : "/mentor/students"
   const syncState = unwrapSyncState(student.student_sync_states)
   const synced = Boolean(syncState?.last_successful_sync_at)
   const totals = state.data.gsocMode && state.data.records
@@ -301,61 +261,26 @@ export function StudentProfilePage({
         }
         actions={
           readOnly ? (
-            state.data.assignedToCurrentMentor ? (
+            state.data.mentorMembership.length > 0 ? (
               <Button asChild variant="outline">
-                <Link to={`/mentor/students/${student.id}`}>Open mentoring workspace</Link>
+                <Link to={mentoringPath}>Open mentoring workspace</Link>
               </Button>
             ) : undefined
           ) : (
-            <>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setAssignError(null)
-                  setAssignOpen(true)
-                }}
-              >
-                {assignment ? "Change mentor" : "Assign mentor"}
-              </Button>
-              {assignment ? (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setActionError(null)
-                    setRemoveOpen(true)
-                  }}
-                >
-                  Remove mentor
-                </Button>
-              ) : null}
-              <Button
-                variant="outline"
-                onClick={() =>
-                  downloadCsv(
-                    `${student.github_username}-report.csv`,
-                    studentReportCsv(student, state.data!.snapshots),
-                  )
-                }
-              >
-                Export student report
-              </Button>
-            </>
+            <Button
+              variant="outline"
+              onClick={() =>
+                downloadCsv(
+                  `${student.github_username}-report.csv`,
+                  studentReportCsv(student, state.data!.snapshots),
+                )
+              }
+            >
+              Export student report
+            </Button>
           )
         }
       />
-
-      {notice ? (
-        <Alert>
-          <AlertTitle>Saved</AlertTitle>
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
-      ) : null}
-      {actionError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Unable to update mentor assignment</AlertTitle>
-          <AlertDescription>{actionError}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <DashboardFilters
         cohorts={state.data.cohorts}
@@ -394,11 +319,6 @@ export function StudentProfilePage({
               @{student.github_username} · {student.cohorts?.name ?? "No cohort"} · enrolled{" "}
               {formatUtcDate(student.enrolled_at)}
             </p>
-            {readOnly ? null : (
-              <p className="text-sm text-muted-foreground">
-                Mentor: {assignment?.mentors?.full_name ?? "Unassigned"}
-              </p>
-            )}
             <a href={profileUrl} target="_blank" rel="noreferrer" className="text-sm underline-offset-4 hover:underline">
               GitHub profile
             </a>
@@ -417,6 +337,12 @@ export function StudentProfilePage({
           </div>
         </CardContent>
       </Card>
+
+      <StudentOrganizationSummary
+        rows={state.data.organizationActivity}
+        organizations={state.data.gsocOrganizations}
+        organizationBasePath={readOnly ? "/mentor/organizations" : "/organizations"}
+      />
 
       <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {[
@@ -841,29 +767,6 @@ export function StudentProfilePage({
         </TabsContent>
       </Tabs>
 
-      {readOnly ? null : (
-        <>
-          <AssignMentorDialog
-            open={assignOpen}
-            studentName={studentDisplayName(student)}
-            mentors={mentors}
-            currentMentorId={assignment?.mentor_id ?? null}
-            submitting={assigning}
-            error={assignError}
-            onOpenChange={setAssignOpen}
-            onSubmit={handleAssignMentor}
-          />
-          <ConfirmDialog
-            open={removeOpen}
-            title="Remove mentor assignment"
-            description={`${studentDisplayName(student)} will become unassigned. The previous assignment stays in history.`}
-            confirmLabel="Remove assignment"
-            submitting={removing}
-            onOpenChange={setRemoveOpen}
-            onConfirm={handleRemoveMentor}
-          />
-        </>
-      )}
     </div>
   )
 }

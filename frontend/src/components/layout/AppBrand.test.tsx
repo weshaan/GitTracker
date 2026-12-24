@@ -7,7 +7,7 @@ describe("AppBrand", () => {
   it("shows the GitTracker title and favicon", () => {
     const { container } = render(<AppBrand />)
 
-    expect(screen.getByText("GitTracker v2.6")).toBeInTheDocument()
+    expect(screen.getByText("GitTracker v3.1")).toBeInTheDocument()
     expect(container.querySelector("img")).toHaveAttribute("src", "/favicon.svg")
   })
 })

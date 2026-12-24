@@ -36,6 +36,7 @@ export function MentorGoalsSection({
   goals,
   mentorId,
   studentId,
+  organizationId,
   canEdit = false,
   onChanged,
   sectionId = "goals",
@@ -43,6 +44,7 @@ export function MentorGoalsSection({
   goals: MentorStudentGoal[]
   mentorId: string
   studentId: string
+  organizationId?: string | null
   canEdit?: boolean
   onChanged?: () => void
   sectionId?: string
@@ -67,9 +69,13 @@ export function MentorGoalsSection({
         await updateMentorStudentGoal(editing.id, values)
         setNotice("Goal updated.")
       } else {
+        if (!organizationId) {
+          throw new Error("Goals require an organization.")
+        }
         await createMentorStudentGoal({
           mentorId,
           studentId,
+          organizationId,
           ...values,
         })
         setNotice("Goal added.")

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 
 import { ActiveBadge } from "@/components/dashboard/StatusBadge"
 import { EmptyState } from "@/components/layout/EmptyState"
@@ -8,7 +8,6 @@ import { GithubLink } from "@/components/layout/GithubLink"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
-import { AssignMentorDialog } from "@/components/mentors/AssignMentorDialog"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorFormDialog } from "@/components/mentors/MentorFormDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -24,16 +23,10 @@ import {
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate } from "@/lib/dates"
 import { pageCount, paginate } from "@/lib/pagination"
-import {
-  assignStudentsToMentor,
-  listMentors,
-  listUnassignedStudents,
-  mentorStudentDisplayName,
-  provisionMentor,
-  setMentorActive,
-  updateMentor,
-} from "@/services/mentors"
-import type { MentorFormValues, MentorProfile, UnassignedStudent } from "@/types/mentors"
+import { listMentors, provisionMentor, setMentorActive, updateMentor } from "@/services/mentors"
+import { assignOrganizationToMentor, listOrganizationDirectory } from "@/services/organizations"
+import type { MentorFormValues, MentorProfile } from "@/types/mentors"
+import type { OrganizationDirectoryRow } from "@/types/organizations"
 
 export function MentorsPage() {
   const navigate = useNavigate()
@@ -46,14 +39,15 @@ export function MentorsPage() {
   const [saving, setSaving] = useState(false)
   const [statusTarget, setStatusTarget] = useState<MentorProfile | null>(null)
   const [statusSaving, setStatusSaving] = useState(false)
-  const [assignStudent, setAssignStudent] = useState<UnassignedStudent | null>(null)
-  const [assignError, setAssignError] = useState<string | null>(null)
-  const [assigning, setAssigning] = useState(false)
+  const [assigningId, setAssigningId] = useState<string | null>(null)
   const [unassignedPage, setUnassignedPage] = useState(1)
 
   const state = useAsync(async () => {
-    const [mentors, unassigned] = await Promise.all([listMentors(), listUnassignedStudents()])
-    return { mentors, unassigned }
+    const [mentors, directory] = await Promise.all([listMentors(), listOrganizationDirectory()])
+    return {
+      mentors,
+      unassigned: directory.filter((row) => !row.mentor_id),
+    }
   }, "mentors-page")
 
   async function handleSave(values: MentorFormValues) {
@@ -98,28 +92,24 @@ export function MentorsPage() {
     }
   }
 
-  async function handleAssign(mentorId: string) {
-    if (!assignStudent) {
-      return
-    }
-    setAssigning(true)
-    setAssignError(null)
+  async function handleAssign(organization: OrganizationDirectoryRow, mentorId: string) {
+    setAssigningId(organization.organization_id)
+    setActionError(null)
     try {
-      await assignStudentsToMentor(mentorId, [assignStudent.id])
-      setNotice(`${mentorStudentDisplayName(assignStudent)} was assigned.`)
-      setAssignStudent(null)
+      await assignOrganizationToMentor(organization.organization_id, mentorId)
+      setNotice(`${organization.name} was assigned.`)
       state.reload()
     } catch (caught) {
-      setAssignError(caught instanceof Error ? caught.message : "Unable to assign the student.")
+      setActionError(caught instanceof Error ? caught.message : "Unable to assign the organization.")
     } finally {
-      setAssigning(false)
+      setAssigningId(null)
     }
   }
 
   if (state.status === "loading") {
     return (
       <div className="space-y-6">
-        <PageHeader title="Mentors" description="Loading mentor accounts and assignments." />
+        <PageHeader title="Mentors" description="Loading mentor accounts and organization assignments." />
         <LoadingBlock />
       </div>
     )
@@ -128,7 +118,7 @@ export function MentorsPage() {
   if (state.status === "error" || !state.data) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Mentors" description="Manage mentors and student allocation." />
+        <PageHeader title="Mentors" description="Manage mentors and organization allocation." />
         <ErrorState message={state.error ?? "Unable to load mentors."} onRetry={state.reload} />
       </div>
     )
@@ -140,12 +130,13 @@ export function MentorsPage() {
     pageCount(state.data.unassigned.length, unassignedPageSize),
   )
   const pagedUnassigned = paginate(state.data.unassigned, safeUnassignedPage, unassignedPageSize)
+  const activeMentors = state.data.mentors.filter((mentor) => mentor.is_active)
 
   return (
     <div className="space-y-8">
       <PageHeader
         title="Mentors"
-        description="Invite mentors, manage account status, and assign students."
+        description="Invite mentors, manage account status, and assign GSoC organizations."
         actions={
           <Button
             onClick={() => {
@@ -178,7 +169,7 @@ export function MentorsPage() {
         {state.data.mentors.length === 0 ? (
           <EmptyState
             title="No mentors yet"
-            description="Invite a mentor to create their account and start assigning students."
+            description="Invite a mentor to create their account and start assigning organizations."
           />
         ) : (
           <Table>
@@ -188,6 +179,7 @@ export function MentorsPage() {
                 <TableHead>GitHub username</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Organizations</TableHead>
                 <TableHead>Students</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead></TableHead>
@@ -218,6 +210,7 @@ export function MentorsPage() {
                   <TableCell>
                     <ActiveBadge active={mentor.is_active} />
                   </TableCell>
+                  <TableCell>{mentor.assigned_organization_count}</TableCell>
                   <TableCell>{mentor.assigned_student_count}</TableCell>
                   <TableCell>{formatUtcDate(mentor.created_at)}</TableCell>
                   <TableCell>
@@ -227,7 +220,7 @@ export function MentorsPage() {
                         size="sm"
                         onClick={() => navigate(`/mentors/${mentor.id}`)}
                       >
-                        View students
+                        View organizations
                       </Button>
                       <Button
                         variant="outline"
@@ -261,45 +254,57 @@ export function MentorsPage() {
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-lg font-medium">Unassigned students</h3>
+        <h3 className="text-lg font-medium">Unassigned organizations</h3>
         {state.data.unassigned.length === 0 ? (
           <EmptyState
-            title="No unassigned students"
-            description="Every active student currently has a mentor."
+            title="No unassigned organizations"
+            description="Every organization with mapped student activity currently has a mentor."
           />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Student</TableHead>
-                <TableHead>GitHub username</TableHead>
-                <TableHead>Cohort</TableHead>
-                <TableHead>GitHub profile</TableHead>
-                <TableHead></TableHead>
+                <TableHead>Organization</TableHead>
+                <TableHead>Students</TableHead>
+                <TableHead>Open PRs</TableHead>
+                <TableHead>Merged PRs</TableHead>
+                <TableHead>Last activity</TableHead>
+                <TableHead>Assign</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {pagedUnassigned.map((student) => (
-                <TableRow key={student.id}>
-                  <TableCell>{mentorStudentDisplayName(student)}</TableCell>
-                  <TableCell>{student.github_username}</TableCell>
-                  <TableCell>{student.cohorts?.name ?? "—"}</TableCell>
+              {pagedUnassigned.map((organization) => (
+                <TableRow key={organization.organization_id}>
                   <TableCell>
-                    <GithubLink href={student.profile_url ?? `https://github.com/${student.github_username}`}>
-                      Profile
-                    </GithubLink>
+                    <Link
+                      className="font-medium underline-offset-4 hover:underline"
+                      to={`/organizations/${organization.organization_id}`}
+                    >
+                      {organization.name}
+                    </Link>
                   </TableCell>
+                  <TableCell>{organization.student_count}</TableCell>
+                  <TableCell>{organization.open_pull_requests}</TableCell>
+                  <TableCell>{organization.merged_pull_requests}</TableCell>
+                  <TableCell>{formatUtcDate(organization.last_activity_at)}</TableCell>
                   <TableCell>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setAssignError(null)
-                        setAssignStudent(student)
+                    <select
+                      className="h-8 rounded-md border bg-background px-2 text-sm"
+                      disabled={assigningId === organization.organization_id || activeMentors.length === 0}
+                      value=""
+                      onChange={(event) => {
+                        if (event.target.value) {
+                          void handleAssign(organization, event.target.value)
+                        }
                       }}
                     >
-                      Assign
-                    </Button>
+                      <option value="">Assign mentor</option>
+                      {activeMentors.map((mentor) => (
+                        <option key={mentor.id} value={mentor.id}>
+                          {mentor.full_name}
+                        </option>
+                      ))}
+                    </select>
                   </TableCell>
                 </TableRow>
               ))}
@@ -342,19 +347,6 @@ export function MentorsPage() {
           }
         }}
         onConfirm={handleStatusChange}
-      />
-      <AssignMentorDialog
-        open={Boolean(assignStudent)}
-        studentName={assignStudent ? mentorStudentDisplayName(assignStudent) : "this student"}
-        mentors={state.data.mentors}
-        submitting={assigning}
-        error={assignError}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAssignStudent(null)
-          }
-        }}
-        onSubmit={handleAssign}
       />
     </div>
   )

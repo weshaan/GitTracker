@@ -19,6 +19,8 @@ import { MentorHomePage } from "@/pages/MentorHomePage"
 import { MentorOverviewPage } from "@/pages/MentorOverviewPage"
 import { MentorStudentPage } from "@/pages/MentorStudentPage"
 import { MentorsPage } from "@/pages/MentorsPage"
+import { OrganizationDetailPage } from "@/pages/OrganizationDetailPage"
+import { OrganizationsPage } from "@/pages/OrganizationsPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
 import { ReportsPage } from "@/pages/ReportsPage"
 import { SetupPasswordPage } from "@/pages/SetupPasswordPage"
@@ -50,6 +52,8 @@ export default function App() {
                 <Route path="/students/:studentId" element={<StudentProfilePage />} />
                 <Route path="/mentors" element={<MentorsPage />} />
                 <Route path="/mentors/:mentorId" element={<MentorDetailPage />} />
+                <Route path="/organizations" element={<OrganizationsPage />} />
+                <Route path="/organizations/:organizationId" element={<OrganizationDetailPage />} />
                 <Route path="/admins" element={<AdminsPage />} />
                 <Route path="/cohorts" element={<CohortsPage />} />
                 <Route path="/cohorts/:cohortId" element={<CohortDetailPage />} />
@@ -86,7 +90,15 @@ export default function App() {
                   }
                 />
                 <Route path="/mentor/students" element={<MentorHomePage />} />
-                <Route path="/mentor/students/:studentId" element={<MentorStudentPage />} />
+                <Route path="/mentor/organizations" element={<OrganizationsPage mentorView />} />
+                <Route
+                  path="/mentor/organizations/:organizationId"
+                  element={<OrganizationDetailPage mentorView />}
+                />
+                <Route
+                  path="/mentor/organizations/:organizationId/students/:studentId"
+                  element={<MentorStudentPage />}
+                />
                 <Route
                   path="/mentor/gsoc-organizations"
                   element={<GsocOrganizationsPage readOnly />}

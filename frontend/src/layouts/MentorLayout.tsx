@@ -21,6 +21,7 @@ const navItems = [
   { to: "/mentor", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/mentor/activity", label: "Student Activity", icon: Users, end: false },
   { to: "/mentor/students", label: "My Students", icon: UserRound, end: false },
+  { to: "/mentor/organizations", label: "Organizations", icon: Building2, end: false },
   { to: "/mentor/gsoc-organizations", label: "GSoC organisations", icon: Building2, end: false },
 ]
 
@@ -112,7 +113,7 @@ export function MentorLayout() {
                 </Sheet>
                 <div>
                   <p className="text-sm font-medium">Mentor workspace</p>
-                  <p className="text-xs text-muted-foreground">Cohort activity and assigned students</p>
+                  <p className="text-xs text-muted-foreground">Cohort activity and assigned organizations</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">

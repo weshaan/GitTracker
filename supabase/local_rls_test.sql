@@ -438,12 +438,48 @@ BEGIN
   VALUES (9001, 'example-org', 'tracker', 'example-org/tracker', 'https://github.com/example-org/tracker')
   RETURNING id INTO repository_id;
 
+  INSERT INTO public.gsoc_organizations (name, participation_years, verified_owners)
+  VALUES ('Org A', ARRAY[2025], ARRAY['example-org']);
+
+  INSERT INTO public.gsoc_organizations (name, participation_years, verified_owners)
+  VALUES ('Org B', ARRAY[2025], ARRAY['other-org']);
+
+  INSERT INTO public.gsoc_repositories (organization_id, github_owner, github_repo)
+  SELECT id, 'example-org', 'tracker'
+  FROM public.gsoc_organizations
+  WHERE name = 'Org A';
+
+  INSERT INTO public.repositories (github_repo_id, owner, name, full_name, html_url)
+  VALUES (9002, 'other-org', 'other', 'other-org/other', 'https://github.com/other-org/other');
+
+  INSERT INTO public.gsoc_repositories (organization_id, github_owner, github_repo)
+  SELECT id, 'other-org', 'other'
+  FROM public.gsoc_organizations
+  WHERE name = 'Org B';
+
   INSERT INTO public.pull_requests (
     github_pr_id, student_id, repository_id, number, title, state, is_merged,
     created_at_github, updated_at_github, html_url
   ) VALUES
     (9001, student_one, repository_id, 1, 'Assigned one PR', 'open', false, now(), now(), 'https://github.com/example-org/tracker/pull/1'),
     (9002, student_two, repository_id, 2, 'Assigned two PR', 'open', false, now(), now(), 'https://github.com/example-org/tracker/pull/2');
+
+  INSERT INTO public.pull_requests (
+    github_pr_id, student_id, repository_id, number, title, state, is_merged,
+    created_at_github, updated_at_github, html_url
+  )
+  SELECT 9004, student_one, repositories.id, 1, 'Org B shared student PR', 'open', false, now(), now(), 'https://github.com/other-org/other/pull/1'
+  FROM public.repositories
+  WHERE full_name = 'other-org/other';
+
+  PERFORM public.assign_organization_to_mentor(
+    (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
+    (SELECT id FROM public.mentors WHERE user_id = '33333333-3333-3333-3333-333333333333')
+  );
+  PERFORM public.assign_organization_to_mentor(
+    (SELECT id FROM public.gsoc_organizations WHERE name = 'Org B'),
+    (SELECT id FROM public.mentors WHERE user_id = '55555555-5555-5555-5555-555555555555')
+  );
 
   INSERT INTO public.reviews (github_review_id, pull_request_id, state, submitted_at, html_url)
   SELECT 9001, id, 'COMMENTED', now(), 'https://github.com/example-org/tracker/pull/1#pullrequestreview-9001'
@@ -470,7 +506,7 @@ DECLARE
   repo_count integer;
 BEGIN
   SELECT count(*) INTO pr_count FROM public.pull_requests;
-  IF pr_count <> 2 THEN
+  IF pr_count <> 3 THEN
     RAISE EXCEPTION 'mentor could not read pull requests for assigned students';
   END IF;
 
@@ -542,7 +578,7 @@ BEGIN
   END IF;
 
   SELECT count(*) INTO pr_count FROM public.pull_requests;
-  IF pr_count <> 2 THEN
+  IF pr_count <> 3 THEN
     RAISE EXCEPTION 'another mentor could not read cohort pull requests';
   END IF;
 END
@@ -556,20 +592,34 @@ DO $$
 DECLARE
   assigned_pr uuid;
   other_pr uuid;
+  org_a uuid;
+  org_b uuid;
   saved public.mentor_pr_reviews;
   review_count integer;
   event_count integer;
 BEGIN
   SELECT id INTO assigned_pr FROM public.pull_requests WHERE title = 'Assigned one PR';
-  SELECT id INTO other_pr FROM public.pull_requests WHERE title = 'Assigned two PR';
+  SELECT id INTO other_pr FROM public.pull_requests WHERE title = 'Org B shared student PR';
+  SELECT id INTO org_a FROM public.gsoc_organizations WHERE name = 'Org A';
+  SELECT id INTO org_b FROM public.gsoc_organizations WHERE name = 'Org B';
 
-  saved := public.set_mentor_pr_review_status(assigned_pr, true);
+  saved := public.set_mentor_pr_review_status(assigned_pr, true, org_a);
   IF saved.status IS NOT TRUE OR saved.reviewed_by <> '33333333-3333-3333-3333-333333333333' THEN
     RAISE EXCEPTION 'mentor could not mark an assigned student pull request reviewed';
   END IF;
 
-  PERFORM public.set_mentor_pr_review_status(assigned_pr, false);
-  saved := public.set_mentor_pr_review_status(assigned_pr, true);
+  PERFORM public.set_mentor_pr_review_status(assigned_pr, false, org_a);
+  saved := public.set_mentor_pr_review_status(assigned_pr, true, org_a);
+
+  BEGIN
+    PERFORM public.set_mentor_pr_review_status(other_pr, true, org_b);
+    RAISE EXCEPTION 'mentor could review a pull request in an unassigned organization';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE '%unassigned organization%' THEN
+        RAISE;
+      END IF;
+  END;
 
   SELECT count(*) INTO review_count FROM public.mentor_pr_reviews WHERE pull_request_id = assigned_pr;
   IF review_count <> 1 THEN
@@ -610,7 +660,11 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.set_mentor_pr_review_status(assigned_pr, true);
+    PERFORM public.set_mentor_pr_review_status(
+      assigned_pr,
+      true,
+      (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A')
+    );
     RAISE EXCEPTION 'another mentor could review an unassigned student pull request';
   EXCEPTION
     WHEN raise_exception THEN
@@ -678,8 +732,15 @@ BEGIN
   SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
   mentor_one := public.current_mentor_id();
 
-  INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, title, content)
-  VALUES (mentor_one, student_one, 'progress', 'First observation', 'Opened a documentation pull request.')
+  INSERT INTO public.mentor_student_notes (mentor_id, student_id, organization_id, note_type, title, content)
+  VALUES (
+    mentor_one,
+    student_one,
+    (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
+    'progress',
+    'First observation',
+    'Opened a documentation pull request.'
+  )
   RETURNING * INTO saved_note;
 
   IF saved_note.created_by <> '33333333-3333-3333-3333-333333333333' THEN
@@ -690,8 +751,16 @@ BEGIN
   SET content = 'Opened a documentation pull request and asked for review.'
   WHERE id = saved_note.id;
 
-  INSERT INTO public.mentor_student_goals (mentor_id, student_id, title, status, priority, due_date)
-  VALUES (mentor_one, student_one, 'Open a second pull request', 'pending', 'high', DATE '2026-12-01')
+  INSERT INTO public.mentor_student_goals (mentor_id, student_id, organization_id, title, status, priority, due_date)
+  VALUES (
+    mentor_one,
+    student_one,
+    (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
+    'Open a second pull request',
+    'pending',
+    'high',
+    DATE '2026-12-01'
+  )
   RETURNING * INTO saved_goal;
 
   UPDATE public.mentor_student_goals
@@ -742,8 +811,14 @@ BEGIN
     RAISE EXCEPTION 'mentor could not read their own notes';
   END IF;
 
-  INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
-  VALUES (mentor_one, student_one, 'general', 'Temporary note for delete check.');
+  INSERT INTO public.mentor_student_notes (mentor_id, student_id, organization_id, note_type, content)
+  VALUES (
+    mentor_one,
+    student_one,
+    (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
+    'general',
+    'Temporary note for delete check.'
+  );
   DELETE FROM public.mentor_student_notes
   WHERE content = 'Temporary note for delete check.';
   GET DIAGNOSTICS note_count = ROW_COUNT;
@@ -777,8 +852,14 @@ BEGIN
   END IF;
 
   BEGIN
-    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
-    VALUES (mentor_two, student_one, 'general', 'Should not be stored.');
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, organization_id, note_type, content)
+    VALUES (
+      mentor_two,
+      student_one,
+      (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
+      'general',
+      'Should not be stored.'
+    );
     RAISE EXCEPTION 'another mentor could create a note for an unassigned student';
   EXCEPTION
     WHEN insufficient_privilege THEN
@@ -801,10 +882,11 @@ BEGIN
   SELECT id INTO mentor_two FROM public.mentors WHERE user_id = '55555555-5555-5555-5555-555555555555';
 
   BEGIN
-    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, organization_id, note_type, content)
     VALUES (
       COALESCE(mentor_two, '00000000-0000-0000-0000-000000000099'),
       student_one,
+      (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
       'general',
       'Forged mentor identity.'
     );
@@ -841,8 +923,8 @@ BEGIN
   END IF;
 
   BEGIN
-    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
-    SELECT mentor_id, student_id, 'general', 'Admin should not write notes.'
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, organization_id, note_type, content)
+    SELECT mentor_id, student_id, organization_id, 'general', 'Admin should not write notes.'
     FROM public.mentor_student_notes
     LIMIT 1;
     RAISE EXCEPTION 'admin could insert a mentoring note';
@@ -898,6 +980,11 @@ BEGIN
   IF history_count <> 1 THEN
     RAISE EXCEPTION 'removing an assignment deleted history';
   END IF;
+
+  PERFORM public.assign_organization_to_mentor(
+    (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
+    mentor_two
+  );
 END
 $$;
 RESET ROLE;
@@ -943,10 +1030,11 @@ BEGIN
   END;
 
   BEGIN
-    INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
+    INSERT INTO public.mentor_student_notes (mentor_id, student_id, organization_id, note_type, content)
     VALUES (
       public.current_mentor_id(),
       COALESCE(student_one, (SELECT student_id FROM public.mentor_student_notes LIMIT 1)),
+      (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
       'general',
       'Should not be stored after reassignment.'
     );
@@ -974,8 +1062,14 @@ BEGIN
   END IF;
 
   SELECT id INTO student_one FROM public.students WHERE github_username = 'assigned-one';
-  INSERT INTO public.mentor_student_notes (mentor_id, student_id, note_type, content)
-  VALUES (public.current_mentor_id(), student_one, 'meeting', 'New mentor meeting note.');
+  INSERT INTO public.mentor_student_notes (mentor_id, student_id, organization_id, note_type, content)
+  VALUES (
+    public.current_mentor_id(),
+    student_one,
+    (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A'),
+    'meeting',
+    'New mentor meeting note.'
+  );
 END
 $$;
 RESET ROLE;
@@ -1020,7 +1114,7 @@ DECLARE
   pr_count integer;
 BEGIN
   SELECT count(*) INTO pr_count FROM public.pull_requests;
-  IF pr_count <> 2 THEN
+  IF pr_count <> 3 THEN
     RAISE EXCEPTION 'mentor could not read cohort pull requests after reassignment';
   END IF;
 END
@@ -1053,7 +1147,8 @@ BEGIN
   BEGIN
     PERFORM public.set_mentor_pr_review_status(
       COALESCE(assigned_pr, '00000000-0000-0000-0000-000000000001'),
-      false
+      false,
+      (SELECT id FROM public.gsoc_organizations WHERE name = 'Org A')
     );
     RAISE EXCEPTION 'previous mentor could still change a reassigned student review';
   EXCEPTION
@@ -1109,7 +1204,7 @@ DECLARE
   pr_count integer;
 BEGIN
   SELECT count(*) INTO pr_count FROM public.pull_requests;
-  IF pr_count <> 2 THEN
+  IF pr_count <> 3 THEN
     RAISE EXCEPTION 'admin could not read pull requests after mentor workspace policies';
   END IF;
 END
@@ -1273,5 +1368,108 @@ BEGIN
   END;
 END
 $$;
+
+-- Phase 8 organization mapping, assignment, and dynamic membership.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+DECLARE
+  org_a uuid;
+  org_b uuid;
+  mapped uuid;
+  directory_count integer;
+  unique_students integer;
+  mentor_one uuid;
+  assigned public.mentor_organizations;
+BEGIN
+  SELECT id INTO org_a FROM public.gsoc_organizations WHERE name = 'Org A';
+  SELECT id INTO org_b FROM public.gsoc_organizations WHERE name = 'Org B';
+  SELECT id INTO mentor_one FROM public.mentors WHERE user_id = '33333333-3333-3333-3333-333333333333';
+
+  mapped := public.gsoc_organization_id_for_identity('example-org', 'tracker');
+  IF mapped IS DISTINCT FROM org_a THEN
+    RAISE EXCEPTION 'unique registered repository did not map to Org A';
+  END IF;
+
+  INSERT INTO public.gsoc_organizations (name, participation_years, verified_owners)
+  VALUES ('Shared Owner One', ARRAY[2025], ARRAY['shared-owner']);
+  INSERT INTO public.gsoc_organizations (name, participation_years, verified_owners)
+  VALUES ('Shared Owner Two', ARRAY[2025], ARRAY['shared-owner']);
+  mapped := public.gsoc_organization_id_for_identity('shared-owner', 'anything');
+  IF mapped IS NOT NULL THEN
+    RAISE EXCEPTION 'ambiguous verified owner was mapped to an organization';
+  END IF;
+
+  SELECT count(*) INTO directory_count FROM public.gsoc_organization_directory;
+  IF directory_count < 2 THEN
+    RAISE EXCEPTION 'organization directory missed organizations with student activity';
+  END IF;
+
+  SELECT gsoc_organization_directory.student_count INTO unique_students
+  FROM public.gsoc_organization_directory
+  WHERE organization_id = org_a;
+  IF unique_students <> 2 THEN
+    RAISE EXCEPTION 'organization directory student count was not unique';
+  END IF;
+
+  assigned := public.assign_organization_to_mentor(org_a, mentor_one);
+  IF assigned.mentor_id <> mentor_one OR assigned.is_active IS NOT TRUE THEN
+    RAISE EXCEPTION 'admin could not reassign Org A';
+  END IF;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false);
+DO $$
+DECLARE
+  membership_count integer;
+  org_b_count integer;
+BEGIN
+  SELECT count(*) INTO membership_count
+  FROM public.mentor_organization_students
+  WHERE mentor_id = public.current_mentor_id();
+  IF membership_count < 2 THEN
+    RAISE EXCEPTION 'mentor workspace did not include students from the assigned organization';
+  END IF;
+
+  SELECT count(*) INTO org_b_count
+  FROM public.mentor_organization_students
+  WHERE mentor_id = public.current_mentor_id()
+    AND organization_id = (SELECT id FROM public.gsoc_organizations WHERE name = 'Org B');
+  IF org_b_count <> 0 THEN
+    RAISE EXCEPTION 'mentor saw students from an unassigned organization';
+  END IF;
+
+  BEGIN
+    PERFORM public.assign_organization_to_mentor(
+      (SELECT id FROM public.gsoc_organizations WHERE name = 'Org B'),
+      public.current_mentor_id()
+    );
+    RAISE EXCEPTION 'mentor could assign an organization to themselves';
+  EXCEPTION
+    WHEN raise_exception THEN
+      IF SQLERRM LIKE '%mentor could assign an organization%' THEN
+        RAISE;
+      END IF;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+DO $$
+DECLARE
+  assignment_count integer;
+BEGIN
+  SELECT count(*) INTO assignment_count FROM public.mentor_organizations;
+  IF assignment_count <> 0 THEN
+    RAISE EXCEPTION 'unrelated authenticated user could read organization assignments';
+  END IF;
+END
+$$;
+RESET ROLE;
 
 SELECT 'rls checks passed' AS result;

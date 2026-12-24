@@ -5,6 +5,7 @@ export type MentorProfile = MentorRecord & {
   created_at: string
   updated_at: string
   assigned_student_count: number
+  assigned_organization_count: number
 }
 
 export type MentorAssignment = {

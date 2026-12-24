@@ -15,7 +15,7 @@ import { MentorStudentOverview } from "@/components/mentors/MentorStudentOvervie
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/auth-context"
 import { useAsync } from "@/hooks/useAsync"
-import { loadMentorStudentWorkspace } from "@/services/mentor-workspace"
+import { loadMentorOrganizationStudentWorkspace } from "@/services/mentor-organization-workspace"
 import { mentorStudentDisplayName } from "@/services/mentors"
 
 const SECTIONS = [
@@ -28,16 +28,16 @@ const SECTIONS = [
 ]
 
 export function MentorStudentPage() {
-  const { studentId } = useParams()
+  const { studentId, organizationId } = useParams()
   const location = useLocation()
   const { mentor } = useAuth()
   const mentorName = mentor?.full_name?.trim() || "Mentor"
   const state = useAsync(async () => {
-    if (!studentId || !mentor?.id) {
+    if (!studentId || !organizationId || !mentor?.id) {
       return null
     }
-    return loadMentorStudentWorkspace(studentId, mentor.id)
-  }, `${studentId ?? "mentor-student"}:${mentor?.id ?? "none"}`)
+    return loadMentorOrganizationStudentWorkspace(studentId, mentor.id, organizationId)
+  }, `${studentId ?? "mentor-student"}:${organizationId ?? "org"}:${mentor?.id ?? "none"}`)
 
   useEffect(() => {
     if (state.status !== "success" || !location.hash) {
@@ -67,7 +67,7 @@ export function MentorStudentPage() {
         </Button>
         <EmptyState
           title="Student not available"
-          description="This student is not assigned to you, or the student record could not be found."
+          description="This student does not have contribution activity in an organization assigned to you."
         />
       </div>
     )
@@ -80,7 +80,7 @@ export function MentorStudentPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <PageHeader
           title={displayName}
-          description="Student profile with activity, pull request reviews, goals, and notes."
+          description={`Student profile for ${state.data.organizationName}, with activity, pull request reviews, goals, and notes.`}
         />
         <Button variant="outline" asChild>
           <Link to="/mentor/students">Back to My Students</Link>
@@ -104,17 +104,22 @@ export function MentorStudentPage() {
         <div>
           <h3 className="text-lg font-semibold">Mentoring summary</h3>
           <p className="text-sm text-muted-foreground">
-            Counts from this mentor's notes and goals. These totals do not score student performance.
+            Counts from this mentor's notes and goals in {state.data.organizationName}. These totals do not score student performance.
           </p>
         </div>
         <MentorMentoringSummary summary={state.data.mentoringSummary} />
       </section>
       <MentorOrganizationActivity organizations={state.data.organizations} />
-      <MentorPullRequestList pullRequests={state.data.pullRequests} canReview />
+      <MentorPullRequestList
+        pullRequests={state.data.pullRequests}
+        canReview
+        organizationId={state.data.organizationId}
+      />
       <MentorGoalsSection
         goals={state.data.goals}
         mentorId={mentor?.id ?? ""}
         studentId={state.data.student.id}
+        organizationId={state.data.organizationId}
         canEdit
         onChanged={state.reload}
       />
@@ -122,10 +127,32 @@ export function MentorStudentPage() {
         notes={state.data.notes}
         mentorId={mentor?.id ?? ""}
         studentId={state.data.student.id}
+        organizationId={state.data.organizationId}
         authorName={mentorName}
         canEdit
         onChanged={state.reload}
       />
+      {(state.data.legacyNotes?.length ?? 0) > 0 || (state.data.legacyGoals?.length ?? 0) > 0 ? (
+        <section className="space-y-3">
+          <h3 className="text-lg font-semibold">Historical records requiring review</h3>
+          <p className="text-sm text-muted-foreground">
+            These notes and goals were stored before organization-specific mentoring and could not be mapped confidently.
+          </p>
+          <MentorGoalsSection
+            goals={state.data.legacyGoals ?? []}
+            mentorId={mentor?.id ?? ""}
+            studentId={state.data.student.id}
+            canEdit={false}
+          />
+          <MentorMentoringHistory
+            notes={state.data.legacyNotes ?? []}
+            mentorId={mentor?.id ?? ""}
+            studentId={state.data.student.id}
+            authorName={mentorName}
+            canEdit={false}
+          />
+        </section>
+      ) : null}
       <MentorContributions
         stats={state.data.stats}
         issues={state.data.issues}

@@ -18,6 +18,7 @@ function goal(
   return {
     mentor_id: "mentor-1",
     student_id: "student-1",
+    organization_id: "org-1",
     description: "Follow up on the first contribution.",
     priority: "high",
     due_date: "2026-12-01",
@@ -49,6 +50,7 @@ describe("MentorGoalsSection", () => {
         ]}
         mentorId="mentor-1"
         studentId="student-1"
+        organizationId="org-1"
         canEdit
       />,
     )
@@ -76,6 +78,7 @@ describe("MentorGoalsSection", () => {
         goals={[pending]}
         mentorId="mentor-1"
         studentId="student-1"
+        organizationId="org-1"
         canEdit
         onChanged={onChanged}
       />,
@@ -96,6 +99,7 @@ describe("MentorGoalsSection", () => {
         goals={[{ ...pending, status: "completed", completed_at: "2026-12-22T10:00:00.000Z" }]}
         mentorId="mentor-1"
         studentId="student-1"
+        organizationId="org-1"
         canEdit
         onChanged={onChanged}
       />,

@@ -42,6 +42,7 @@ describe("MentorPullRequestList", () => {
     render(
       <MentorPullRequestList
         canReview
+        organizationId="org-1"
         pullRequests={[
           pullRequest({ id: "pr-merged", title: "Merged change", state: "closed", is_merged: true, number: 11 }),
         ]}
@@ -59,6 +60,7 @@ describe("MentorPullRequestList", () => {
         mentor_id: "mentor-1",
         student_id: "student-1",
         pull_request_id: "pr-open",
+        organization_id: "org-1",
         status: true,
         reviewed_at: "2026-12-22T10:00:00.000Z",
         reviewed_by: "user-1",
@@ -70,6 +72,7 @@ describe("MentorPullRequestList", () => {
         mentor_id: "mentor-1",
         student_id: "student-1",
         pull_request_id: "pr-open",
+        organization_id: "org-1",
         status: false,
         reviewed_at: null,
         reviewed_by: "user-1",
@@ -106,6 +109,7 @@ describe("MentorPullRequestList", () => {
     render(
       <MentorPullRequestList
         canReview
+        organizationId="org-1"
         pullRequests={[
           pullRequest({ id: "pr-open", title: "Open change", state: "open", is_merged: false }),
         ]}
@@ -113,13 +117,13 @@ describe("MentorPullRequestList", () => {
     )
 
     await userEvent.click(screen.getByRole("button", { name: "Mark as Reviewed" }))
-    expect(setMentorPrReviewStatus).toHaveBeenCalledWith("pr-open", true)
+    expect(setMentorPrReviewStatus).toHaveBeenCalledWith("pr-open", true, "org-1")
     expect(await screen.findByRole("button", { name: "Reviewed. Click to mark pending" })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: "Reviewed. Click to mark pending" }))
     expect(screen.getByRole("heading", { name: "Mark as pending" })).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: "Mark as pending" }))
-    expect(setMentorPrReviewStatus).toHaveBeenCalledWith("pr-open", false)
+    expect(setMentorPrReviewStatus).toHaveBeenCalledWith("pr-open", false, "org-1")
     expect(await screen.findByRole("button", { name: "Mark as Reviewed" })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: "Review history" }))

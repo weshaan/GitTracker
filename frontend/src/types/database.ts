@@ -151,6 +151,7 @@ export type MentorPrReview = {
   mentor_id: string
   student_id: string
   pull_request_id: string
+  organization_id: string | null
   status: boolean
   reviewed_at: string | null
   reviewed_by: string | null
@@ -174,6 +175,7 @@ export type MentorStudentNote = {
   id: string
   mentor_id: string
   student_id: string
+  organization_id: string | null
   note_type: MentorNoteType
   title: string | null
   content: string
@@ -186,6 +188,7 @@ export type MentorStudentGoal = {
   id: string
   mentor_id: string
   student_id: string
+  organization_id: string | null
   title: string
   description: string | null
   status: MentorGoalStatus

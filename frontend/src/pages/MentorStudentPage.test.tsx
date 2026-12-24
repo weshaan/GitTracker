@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MentorStudentPage } from "@/pages/MentorStudentPage"
-import { loadMentorStudentWorkspace } from "@/services/mentor-workspace"
+import { loadMentorOrganizationStudentWorkspace } from "@/services/mentor-organization-workspace"
 import type { AuthContextValue } from "@/types/auth"
 import type { PullRequest } from "@/types/database"
 
@@ -14,13 +14,13 @@ vi.mock("@/hooks/auth-context", () => ({
   useAuth: () => useAuthMock(),
 }))
 
-vi.mock("@/services/mentor-workspace", async () => {
-  const actual = await vi.importActual<typeof import("@/services/mentor-workspace")>(
-    "@/services/mentor-workspace",
+vi.mock("@/services/mentor-organization-workspace", async () => {
+  const actual = await vi.importActual<typeof import("@/services/mentor-organization-workspace")>(
+    "@/services/mentor-organization-workspace",
   )
   return {
     ...actual,
-    loadMentorStudentWorkspace: vi.fn(),
+    loadMentorOrganizationStudentWorkspace: vi.fn(),
   }
 })
 
@@ -63,11 +63,14 @@ function pullRequest(overrides: Partial<PullRequest> & Pick<PullRequest, "id" | 
   }
 }
 
-function renderPage(studentId = "student-1") {
+function renderPage(studentId = "student-1", organizationId = "org-1") {
   return render(
-    <MemoryRouter initialEntries={[`/mentor/students/${studentId}`]}>
+    <MemoryRouter initialEntries={[`/mentor/organizations/${organizationId}/students/${studentId}`]}>
       <Routes>
-        <Route path="/mentor/students/:studentId" element={<MentorStudentPage />} />
+        <Route
+          path="/mentor/organizations/:organizationId/students/:studentId"
+          element={<MentorStudentPage />}
+        />
       </Routes>
     </MemoryRouter>,
   )
@@ -76,19 +79,23 @@ function renderPage(studentId = "student-1") {
 describe("MentorStudentPage", () => {
   beforeEach(() => {
     useAuthMock.mockReturnValue(mentorAuth())
-    vi.mocked(loadMentorStudentWorkspace).mockResolvedValue(null)
+    vi.mocked(loadMentorOrganizationStudentWorkspace).mockResolvedValue(null)
   })
 
-  it("blocks students who are not assigned to the signed-in mentor", async () => {
+  it("blocks students who are not in an assigned organization", async () => {
     renderPage("unassigned-student")
 
     expect(await screen.findByText("Student not available")).toBeInTheDocument()
-    expect(loadMentorStudentWorkspace).toHaveBeenCalledWith("unassigned-student", "mentor-1")
+    expect(loadMentorOrganizationStudentWorkspace).toHaveBeenCalledWith(
+      "unassigned-student",
+      "mentor-1",
+      "org-1",
+    )
     expect(screen.getByRole("link", { name: "Back to My Students" })).toHaveAttribute("href", "/mentor/students")
   })
 
   it("shows assigned student details, GitHub links, and pull request filters", async () => {
-    vi.mocked(loadMentorStudentWorkspace).mockResolvedValue({
+    vi.mocked(loadMentorOrganizationStudentWorkspace).mockResolvedValue({
       student: {
         id: "student-1",
         full_name: "Ada Lovelace",
@@ -102,6 +109,8 @@ describe("MentorStudentPage", () => {
         cohorts: { id: "cohort-1", name: "Alpha" },
         assigned_at: "2026-12-22T00:00:00.000Z",
       },
+      organizationId: "org-1",
+      organizationName: "NumFOCUS",
       stats: {
         totalPullRequests: 2,
         openPullRequests: 1,
@@ -179,6 +188,7 @@ describe("MentorStudentPage", () => {
           id: "note-1",
           mentor_id: "mentor-1",
           student_id: "student-1",
+          organization_id: "org-1",
           note_type: "progress",
           title: "Opened first pull request",
           content: "Ada opened a documentation pull request.",
@@ -192,6 +202,7 @@ describe("MentorStudentPage", () => {
           id: "goal-1",
           mentor_id: "mentor-1",
           student_id: "student-1",
+          organization_id: "org-1",
           title: "Open a second pull request",
           description: "Follow up on the first contribution.",
           status: "pending",
@@ -246,7 +257,7 @@ describe("MentorStudentPage", () => {
   })
 
   it("shows empty states when an assigned student has no stored activity", async () => {
-    vi.mocked(loadMentorStudentWorkspace).mockResolvedValue({
+    vi.mocked(loadMentorOrganizationStudentWorkspace).mockResolvedValue({
       student: {
         id: "student-1",
         full_name: "Ada Lovelace",
@@ -260,6 +271,8 @@ describe("MentorStudentPage", () => {
         cohorts: { id: "cohort-1", name: "Alpha" },
         assigned_at: "2026-12-22T00:00:00.000Z",
       },
+      organizationId: "org-1",
+      organizationName: "NumFOCUS",
       stats: {
         totalPullRequests: 0,
         openPullRequests: 0,

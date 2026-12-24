@@ -9,13 +9,14 @@ import type {
 } from "@/types/database"
 
 const NOTE_SELECT =
-  "id, mentor_id, student_id, note_type, title, content, created_by, created_at, updated_at"
+  "id, mentor_id, student_id, organization_id, note_type, title, content, created_by, created_at, updated_at"
 const GOAL_SELECT =
-  "id, mentor_id, student_id, title, description, status, priority, due_date, completed_at, created_by, created_at, updated_at"
+  "id, mentor_id, student_id, organization_id, title, description, status, priority, due_date, completed_at, created_by, created_at, updated_at"
 
 export type MentorNoteInput = {
   mentorId: string
   studentId: string
+  organizationId: string
   noteType: MentorNoteType
   title: string
   content: string
@@ -24,6 +25,7 @@ export type MentorNoteInput = {
 export type MentorGoalInput = {
   mentorId: string
   studentId: string
+  organizationId: string
   title: string
   description: string
   status: MentorGoalStatus
@@ -35,6 +37,7 @@ export async function listMentorStudentNotes(options?: {
   mentorId?: string
   studentId?: string
   studentIds?: string[]
+  organizationId?: string | null
 }): Promise<MentorStudentNote[]> {
   if (options?.studentIds && options.studentIds.length === 0) {
     return []
@@ -55,6 +58,11 @@ export async function listMentorStudentNotes(options?: {
     if (studentIds) {
       request = request.in("student_id", studentIds)
     }
+    if (options?.organizationId) {
+      request = request.eq("organization_id", options.organizationId)
+    } else if (options?.organizationId === null) {
+      request = request.is("organization_id", null)
+    }
     return request
   }
 
@@ -71,6 +79,7 @@ export async function listMentorStudentGoals(options?: {
   mentorId?: string
   studentId?: string
   studentIds?: string[]
+  organizationId?: string | null
 }): Promise<MentorStudentGoal[]> {
   if (options?.studentIds && options.studentIds.length === 0) {
     return []
@@ -91,6 +100,11 @@ export async function listMentorStudentGoals(options?: {
     if (studentIds) {
       request = request.in("student_id", studentIds)
     }
+    if (options?.organizationId) {
+      request = request.eq("organization_id", options.organizationId)
+    } else if (options?.organizationId === null) {
+      request = request.is("organization_id", null)
+    }
     return request
   }
 
@@ -110,6 +124,7 @@ export async function createMentorStudentNote(input: MentorNoteInput): Promise<M
     .insert({
       mentor_id: input.mentorId,
       student_id: input.studentId,
+      organization_id: input.organizationId,
       note_type: input.noteType,
       title: input.title.trim() || null,
       content: input.content.trim(),
@@ -158,6 +173,7 @@ export async function createMentorStudentGoal(input: MentorGoalInput): Promise<M
     .insert({
       mentor_id: input.mentorId,
       student_id: input.studentId,
+      organization_id: input.organizationId,
       title: input.title.trim(),
       description: input.description.trim() || null,
       status: input.status,
@@ -175,7 +191,7 @@ export async function createMentorStudentGoal(input: MentorGoalInput): Promise<M
 
 export async function updateMentorStudentGoal(
   goalId: string,
-  input: Omit<MentorGoalInput, "mentorId" | "studentId">,
+  input: Omit<MentorGoalInput, "mentorId" | "studentId" | "organizationId">,
 ): Promise<MentorStudentGoal> {
   const client = requireSupabase()
   const { data, error } = await client

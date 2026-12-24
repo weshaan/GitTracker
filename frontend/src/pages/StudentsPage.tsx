@@ -8,8 +8,6 @@ import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
-import { AssignMentorDialog } from "@/components/mentors/AssignMentorDialog"
-import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { CsvImportDialog } from "@/components/students/CsvImportDialog"
 import { StudentFormDialog, type StudentFormValues } from "@/components/students/StudentFormDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -41,12 +39,6 @@ import {
 import { listCohorts } from "@/services/cohorts"
 import { listContributionRecords } from "@/services/contributions"
 import { loadGsocClassification, scopedRepositoryIds } from "@/services/gsoc-scope"
-import {
-  assignStudentsToMentor,
-  listActiveAssignments,
-  listMentors,
-  unassignStudent,
-} from "@/services/mentors"
 import { listLifetimeActivitySnapshots, listSnapshots } from "@/services/snapshots"
 import { listRepositories } from "@/services/repositories"
 import { enrollStudent, importStudents, listStudents, updateStudent } from "@/services/students"
@@ -92,25 +84,14 @@ export function StudentsPage({
     failed: Array<{ username: string; error: string }>
   } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [assignStudent, setAssignStudent] = useState<StudentWithRelations | null>(null)
-  const [assignError, setAssignError] = useState<string | null>(null)
-  const [assigning, setAssigning] = useState(false)
-  const [removeStudent, setRemoveStudent] = useState<StudentWithRelations | null>(null)
-  const [removing, setRemoving] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
 
   const state = useAsync(async () => {
-    const [cohorts, students, mentors, assignments, repositories] = await Promise.all([
+    const [cohorts, students, repositories] = await Promise.all([
       listCohorts(),
       listStudents(),
-      readOnly ? Promise.resolve([]) : listMentors(),
-      readOnly ? Promise.resolve([]) : listActiveAssignments(),
       listRepositories(),
     ])
     const studentIds = students.map((student) => student.id)
-    const mentorByStudentId = new Map(
-      assignments.map((assignment) => [assignment.student_id, assignment.mentors]),
-    )
     const organizationRepositoryIds =
       organization === "all"
         ? undefined
@@ -127,8 +108,6 @@ export function StudentsPage({
       return {
         cohorts,
         students,
-        mentors,
-        mentorByStudentId,
         repositories,
         snapshots: [],
         lifetimeSnapshots: [],
@@ -144,8 +123,6 @@ export function StudentsPage({
     return {
       cohorts,
       students,
-      mentors,
-      mentorByStudentId,
       repositories,
       snapshots,
       lifetimeSnapshots,
@@ -203,6 +180,7 @@ export function StudentsPage({
           usernames,
         )
       }
+      setNotice(formMode === "create" ? "Student enrolled." : "Student details updated.")
       setFormOpen(false)
       state.reload()
     } catch (caught) {
@@ -240,45 +218,10 @@ export function StudentsPage({
         succeeded: result.succeeded,
         failed: [...invalidFailures, ...result.failed],
       })
+      setNotice(`Imported ${result.succeeded.length} student${result.succeeded.length === 1 ? "" : "s"}.`)
       state.reload()
     } finally {
       setImporting(false)
-    }
-  }
-
-  async function handleAssignMentor(mentorId: string) {
-    if (!assignStudent) {
-      return
-    }
-    setAssigning(true)
-    setAssignError(null)
-    try {
-      await assignStudentsToMentor(mentorId, [assignStudent.id])
-      setNotice(`${studentDisplayName(assignStudent)} was assigned to a mentor.`)
-      setAssignStudent(null)
-      state.reload()
-    } catch (caught) {
-      setAssignError(caught instanceof Error ? caught.message : "Unable to assign the mentor.")
-    } finally {
-      setAssigning(false)
-    }
-  }
-
-  async function handleRemoveMentor() {
-    if (!removeStudent) {
-      return
-    }
-    setRemoving(true)
-    setActionError(null)
-    try {
-      await unassignStudent(removeStudent.id)
-      setNotice(`${studentDisplayName(removeStudent)} no longer has a mentor.`)
-      setRemoveStudent(null)
-      state.reload()
-    } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "Unable to remove the mentor assignment.")
-    } finally {
-      setRemoving(false)
     }
   }
 
@@ -304,8 +247,6 @@ export function StudentsPage({
   }
 
   const paged = paginate(rows, page, PAGE_SIZE)
-  const mentorByStudentId = state.data.mentorByStudentId
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -349,13 +290,6 @@ export function StudentsPage({
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
       ) : null}
-      {actionError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Unable to update mentor assignment</AlertTitle>
-          <AlertDescription>{actionError}</AlertDescription>
-        </Alert>
-      ) : null}
-
       {state.data.gsocMode && state.data.classification ? (
         <GsocScopeNotice
           organizationCount={state.data.classification.organizations.length}
@@ -476,7 +410,6 @@ export function StudentsPage({
                 <TableHead>Student</TableHead>
                 <TableHead>GitHub username</TableHead>
                 <TableHead>Cohort</TableHead>
-                {readOnly ? null : <TableHead>Mentor</TableHead>}
                 <TableHead>Enrolled</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>PRs</TableHead>
@@ -510,11 +443,6 @@ export function StudentsPage({
                   </TableCell>
                   <TableCell>{row.student.github_username}</TableCell>
                   <TableCell>{row.student.cohorts?.name ?? "—"}</TableCell>
-                  {readOnly ? null : (
-                    <TableCell>
-                      {mentorByStudentId.get(row.student.id)?.full_name ?? "Unassigned"}
-                    </TableCell>
-                  )}
                   <TableCell>{formatUtcDate(row.student.enrolled_at)}</TableCell>
                   <TableCell>
                     <ActiveBadge active={row.student.is_active} />
@@ -535,28 +463,6 @@ export function StudentsPage({
                       </Button>
                     ) : (
                       <div className="flex flex-wrap justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setAssignError(null)
-                            setAssignStudent(row.student)
-                          }}
-                        >
-                          {mentorByStudentId.get(row.student.id) ? "Change mentor" : "Assign mentor"}
-                        </Button>
-                        {mentorByStudentId.get(row.student.id) ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setActionError(null)
-                              setRemoveStudent(row.student)
-                            }}
-                          >
-                            Remove mentor
-                          </Button>
-                        ) : null}
                         <Button
                           variant="outline"
                           size="sm"
@@ -600,39 +506,6 @@ export function StudentsPage({
         result={importResult}
         onOpenChange={setImportOpen}
         onImport={handleImport}
-      />
-      <AssignMentorDialog
-        open={Boolean(assignStudent)}
-        studentName={assignStudent ? studentDisplayName(assignStudent) : "this student"}
-        mentors={state.data.mentors}
-        currentMentorId={
-          assignStudent ? (state.data.mentorByStudentId.get(assignStudent.id)?.id ?? null) : null
-        }
-        submitting={assigning}
-        error={assignError}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAssignStudent(null)
-          }
-        }}
-        onSubmit={handleAssignMentor}
-      />
-      <ConfirmDialog
-        open={Boolean(removeStudent)}
-        title="Remove mentor assignment"
-        description={
-          removeStudent
-            ? `${studentDisplayName(removeStudent)} will become unassigned. The previous assignment stays in history.`
-            : "This assignment will be removed."
-        }
-        confirmLabel="Remove assignment"
-        submitting={removing}
-        onOpenChange={(open) => {
-          if (!open) {
-            setRemoveStudent(null)
-          }
-        }}
-        onConfirm={handleRemoveMentor}
       />
       </>
       )}

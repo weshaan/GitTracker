@@ -52,10 +52,12 @@ function reviewStatusLabel(reviewed: boolean): string {
 export function MentorPullRequestList({
   pullRequests,
   canReview = false,
+  organizationId,
   sectionId = "pull-requests",
 }: {
   pullRequests: MentorReviewedPullRequest[]
   canReview?: boolean
+  organizationId?: string | null
   sectionId?: string
 }) {
   const [rows, setRows] = useState(pullRequests)
@@ -86,7 +88,10 @@ export function MentorPullRequestList({
     setSavingId(pullRequest.id)
     setError(null)
     try {
-      const saved = await setMentorPrReviewStatus(pullRequest.id, reviewed)
+      if (!organizationId) {
+        throw new Error("Review status requires an organization.")
+      }
+      const saved = await setMentorPrReviewStatus(pullRequest.id, reviewed, organizationId)
       const events = await listMentorPrReviewEvents([saved.id])
       setRows((current) =>
         current.map((row) =>

@@ -226,4 +226,22 @@ describe("RLS-protected data access", () => {
     expect(migration).not.toContain("mentor_student_notes_admin_insert")
     expect(migration).not.toContain("mentor_student_goals_admin_update")
   })
+
+  it("makes organization assignments the source of truth for mentoring", () => {
+    const migration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20261224100000_phase8_organization_mentoring.sql"),
+      "utf8",
+    )
+    expect(migration).toContain("CREATE TABLE public.mentor_organizations")
+    expect(migration).toContain("mentor_organizations_one_active_mentor_per_org")
+    expect(migration).toContain("gsoc_organization_id_for_identity")
+    expect(migration).toContain("assign_organization_to_mentor")
+    expect(migration).toContain("unassign_organization_from_mentor")
+    expect(migration).toContain("mentor_organization_students")
+    expect(migration).toContain("gsoc_organization_directory")
+    expect(migration).toContain("Mentors can only review pull requests in assigned organizations")
+    expect(migration).toContain("public.is_mentor_organization_student(student_id, organization_id)")
+    expect(migration).not.toContain("DROP TABLE public.mentor_students")
+    expect(migration).toContain("Only administrators can assign organizations to mentors")
+  })
 })
