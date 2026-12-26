@@ -4,6 +4,7 @@ import {
   lastGithubActivityAt,
   lifetimeRange,
   recentMentorActivity,
+  reviewedPullRequestCount,
   reviewSummaryForOpenPullRequests,
   sortPullRequestsForReview,
 } from "@/lib/mentor-workspace"
@@ -397,7 +398,10 @@ export async function loadMentorOrganizationStudentWorkspace(
     }),
     notes: scopedNotes,
     goals: scopedGoals,
-    mentoringSummary: mentoringSummary(scopedNotes, scopedGoals),
+    mentoringSummary: {
+      ...mentoringSummary(scopedNotes, scopedGoals),
+      reviewedPullRequests: reviewedPullRequestCount(reviewedPullRequests),
+    },
     legacyNotes: notes.filter((note) => note.organization_id === null),
     legacyGoals: goals.filter((goal) => goal.organization_id === null),
   }
@@ -407,15 +411,88 @@ export function organizationStudentPath(organizationId: string, studentId: strin
   return `/mentor/organizations/${organizationId}/students/${studentId}`
 }
 
+export async function loadAdminMentorStudentActivity(
+  mentorId: string,
+  studentId: string,
+): Promise<Array<MentorStudentWorkspace & { organizationId: string; organizationName: string }>> {
+  const membership = await listMentorOrganizationStudents(mentorId)
+  const organizationIds = [
+    ...new Set(
+      membership.filter((row) => row.student_id === studentId).map((row) => row.organization_id),
+    ),
+  ]
+  const workspaces = await Promise.all(
+    organizationIds.map((organizationId) =>
+      loadMentorOrganizationStudentWorkspace(studentId, mentorId, organizationId),
+    ),
+  )
+  return workspaces.filter(
+    (workspace): workspace is MentorStudentWorkspace & { organizationId: string; organizationName: string } =>
+      Boolean(workspace),
+  )
+}
+
 export type AdminMentorOrganizationStudent = {
   studentId: string
   studentName: string
   githubUsername: string
+  avatarUrl: string | null
   openPullRequests: number
   reviewedPullRequests: number
   pendingPullRequests: number
   mergedPullRequests: number
   lastActivityAt: string | null
+}
+
+export type AdminMentorStudentCard = {
+  studentId: string
+  studentName: string
+  githubUsername: string
+  avatarUrl: string | null
+  organizationNames: string[]
+  openPullRequests: number
+  mergedPullRequests: number
+  lastActivityAt: string | null
+}
+
+export function uniqueAdminMentorStudents(
+  organizations: AdminMentorOrganizationMonitor[],
+): AdminMentorStudentCard[] {
+  const students = new Map<string, AdminMentorStudentCard>()
+  for (const organization of organizations) {
+    for (const student of organization.students) {
+      const current = students.get(student.studentId)
+      if (!current) {
+        students.set(student.studentId, {
+          studentId: student.studentId,
+          studentName: student.studentName,
+          githubUsername: student.githubUsername,
+          avatarUrl: student.avatarUrl,
+          organizationNames: [organization.organizationName],
+          openPullRequests: student.openPullRequests,
+          mergedPullRequests: student.mergedPullRequests,
+          lastActivityAt: student.lastActivityAt,
+        })
+        continue
+      }
+      if (!current.organizationNames.includes(organization.organizationName)) {
+        current.organizationNames.push(organization.organizationName)
+      }
+      current.openPullRequests += student.openPullRequests
+      current.mergedPullRequests += student.mergedPullRequests
+      if (
+        student.lastActivityAt &&
+        (!current.lastActivityAt || student.lastActivityAt > current.lastActivityAt)
+      ) {
+        current.lastActivityAt = student.lastActivityAt
+      }
+    }
+  }
+  return [...students.values()].sort((left, right) => left.studentName.localeCompare(right.studentName))
+}
+
+export function adminMentorStudentPath(mentorId: string, studentId: string): string {
+  return `/mentors/${mentorId}/students/${studentId}`
 }
 
 export type AdminMentorOrganizationMonitor = {
@@ -514,6 +591,7 @@ export async function loadAdminMentorOrganizationMonitoring(
           studentId: student.id,
           studentName: mentorStudentDisplayName(student),
           githubUsername: student.github_username,
+          avatarUrl: student.avatar_url,
           openPullRequests: row.open_pull_requests,
           reviewedPullRequests,
           pendingPullRequests: Math.max(studentOpenPrs.length - reviewedPullRequests, 0),

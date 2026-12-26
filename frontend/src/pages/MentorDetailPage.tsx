@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 
 import { MetricCards } from "@/components/dashboard/MetricCards"
 import { ActiveBadge } from "@/components/dashboard/StatusBadge"
@@ -11,8 +11,7 @@ import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorFormDialog } from "@/components/mentors/MentorFormDialog"
-import { MentorGoalsSection } from "@/components/mentors/MentorGoalsSection"
-import { MentorMentoringHistory } from "@/components/mentors/MentorMentoringHistory"
+import { MentorStudentAvatar } from "@/components/mentors/MentorStudentAvatar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -28,7 +27,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate, formatUtcDateTime } from "@/lib/dates"
 import { pageCount, paginate } from "@/lib/pagination"
-import { loadAdminMentorOrganizationMonitoring } from "@/services/mentor-organization-workspace"
+import {
+  adminMentorStudentPath,
+  loadAdminMentorOrganizationMonitoring,
+  uniqueAdminMentorStudents,
+} from "@/services/mentor-organization-workspace"
 import { getMentor, setMentorActive, updateMentor } from "@/services/mentors"
 import {
   assignOrganizationToMentor,
@@ -39,6 +42,7 @@ import type { MentorFormValues } from "@/types/mentors"
 
 export function MentorDetailPage() {
   const { mentorId } = useParams()
+  const [searchParams] = useSearchParams()
   const [notice, setNotice] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -49,7 +53,6 @@ export function MentorDetailPage() {
   const [assigningId, setAssigningId] = useState<string | null>(null)
   const [removeTarget, setRemoveTarget] = useState<{ organizationId: string; name: string } | null>(null)
   const [removing, setRemoving] = useState(false)
-  const [expandedOrgId, setExpandedOrgId] = useState<string | null>(null)
   const [historyPage, setHistoryPage] = useState(1)
 
   const state = useAsync(async () => {
@@ -176,23 +179,17 @@ export function MentorDetailPage() {
   const historyPageSize = 15
   const safeHistoryPage = Math.min(historyPage, pageCount(monitoring.assignmentHistory.length, historyPageSize))
   const pagedHistory = paginate(monitoring.assignmentHistory, safeHistoryPage, historyPageSize)
-  const hasLegacyRecords =
-    monitoring.legacyNotes.length > 0 || monitoring.legacyGoals.length > 0 || monitoring.legacyReviews.length > 0
+  const students = uniqueAdminMentorStudents(monitoring.organizations)
+  const defaultTab = searchParams.get("tab") === "students" ? "students" : "overview"
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={mentor.full_name}
-        description="Monitor mentoring activity by assigned organization."
         actions={
-          <>
-            <Button variant="outline" onClick={() => setFormOpen(true)}>
-              Edit
-            </Button>
-            <Button variant="outline" onClick={() => setStatusOpen(true)}>
-              {mentor.is_active ? "Deactivate" : "Reactivate"}
-            </Button>
-          </>
+          <Button variant="outline" onClick={() => setFormOpen(true)}>
+            Edit
+          </Button>
         }
       />
 
@@ -209,19 +206,18 @@ export function MentorDetailPage() {
         </Alert>
       ) : null}
 
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue={defaultTab}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="students">Students</TabsTrigger>
           <TabsTrigger value="organizations">Organizations</TabsTrigger>
           <TabsTrigger value="history">Assignment history</TabsTrigger>
-          <TabsTrigger value="legacy">Historical records</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle>Mentor information</CardTitle>
-              <CardDescription>Account details stored for this mentor.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2">
               <p>
@@ -255,14 +251,46 @@ export function MentorDetailPage() {
               { label: "Open PRs", value: String(monitoring.openPullRequests) },
               { label: "Reviewed PRs", value: String(monitoring.reviewedPullRequests) },
               { label: "Pending PRs", value: String(monitoring.pendingPullRequests) },
-              { label: "Merged PRs", value: String(monitoring.mergedPullRequests) },
               { label: "Notes", value: String(monitoring.noteCount) },
               { label: "Goals created", value: String(monitoring.goalCount) },
-              { label: "Goals completed", value: String(monitoring.completedGoals) },
-              { label: "Goals pending", value: String(monitoring.pendingGoals) },
-              { label: "Goals overdue", value: String(monitoring.overdueGoals) },
             ]}
           />
+        </TabsContent>
+
+        <TabsContent value="students" className="space-y-4">
+          {students.length === 0 ? (
+            <EmptyState
+              title="No students yet"
+              description="Students appear here when they have contribution activity in an organization assigned to this mentor."
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {students.map((student) => (
+                <Link
+                  key={student.studentId}
+                  to={adminMentorStudentPath(mentor.id, student.studentId)}
+                  className="block rounded-xl outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Card className="h-full transition-colors hover:bg-muted/40">
+                    <CardHeader className="flex flex-row items-start gap-3">
+                      <MentorStudentAvatar name={student.studentName} avatarUrl={student.avatarUrl} />
+                      <div className="min-w-0">
+                        <CardTitle>{student.studentName}</CardTitle>
+                        <CardDescription>@{student.githubUsername}</CardDescription>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-1 text-sm text-muted-foreground">
+                      <p>{student.organizationNames.join(", ")}</p>
+                      <p>
+                        {student.openPullRequests} open PR{student.openPullRequests === 1 ? "" : "s"}
+                        {` · ${student.mergedPullRequests} merged PR${student.mergedPullRequests === 1 ? "" : "s"}`}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="organizations" className="space-y-4">
@@ -296,17 +324,6 @@ export function MentorDetailPage() {
                         variant="outline"
                         size="sm"
                         onClick={() =>
-                          setExpandedOrgId((current) =>
-                            current === organization.organizationId ? null : organization.organizationId,
-                          )
-                        }
-                      >
-                        {expandedOrgId === organization.organizationId ? "Hide students" : "Show students"}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
                           setRemoveTarget({
                             organizationId: organization.organizationId,
                             name: organization.organizationName,
@@ -327,46 +344,6 @@ export function MentorDetailPage() {
                       ? ` Last mentoring activity ${formatUtcDateTime(organization.lastMentoringActivity)}.`
                       : " No mentoring activity recorded yet."}
                   </p>
-                  {expandedOrgId === organization.organizationId ? (
-                    organization.students.length === 0 ? (
-                      <EmptyState
-                        title="No current activity"
-                        description="No enrolled student currently has mapped contribution activity in this organization."
-                      />
-                    ) : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Student</TableHead>
-                            <TableHead>Open PRs</TableHead>
-                            <TableHead>Reviewed</TableHead>
-                            <TableHead>Pending</TableHead>
-                            <TableHead>Merged PRs</TableHead>
-                            <TableHead>Last activity</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {organization.students.map((student) => (
-                            <TableRow key={student.studentId}>
-                              <TableCell>
-                                <Link
-                                  className="underline-offset-4 hover:underline"
-                                  to={`/students/${student.studentId}`}
-                                >
-                                  {student.studentName}
-                                </Link>
-                              </TableCell>
-                              <TableCell>{student.openPullRequests}</TableCell>
-                              <TableCell>{student.reviewedPullRequests}</TableCell>
-                              <TableCell>{student.pendingPullRequests}</TableCell>
-                              <TableCell>{student.mergedPullRequests}</TableCell>
-                              <TableCell>{formatUtcDate(student.lastActivityAt)}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )
-                  ) : null}
                 </CardContent>
               </Card>
             ))
@@ -462,51 +439,6 @@ export function MentorDetailPage() {
           ) : null}
         </TabsContent>
 
-        <TabsContent value="legacy" className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            These records were stored before organization-specific mentoring and could not be mapped confidently.
-            They remain visible for administrator review.
-          </p>
-          {!hasLegacyRecords ? (
-            <EmptyState
-              title="No historical records requiring review"
-              description="Unscoped notes, goals, and pull request reviews will appear here when they exist."
-            />
-          ) : (
-            <>
-              {monitoring.legacyReviews.length > 0 ? (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Unscoped pull request reviews</CardTitle>
-                    <CardDescription>
-                      {monitoring.legacyReviews.length} review records have no organization context.
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
-              ) : null}
-              {monitoring.legacyGoals.length > 0 || monitoring.legacyNotes.length > 0 ? (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Unscoped notes and goals</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <MentorGoalsSection
-                      goals={monitoring.legacyGoals}
-                      mentorId={mentor.id}
-                      studentId={monitoring.legacyGoals[0]?.student_id ?? monitoring.legacyNotes[0]?.student_id ?? ""}
-                    />
-                    <MentorMentoringHistory
-                      notes={monitoring.legacyNotes}
-                      mentorId={mentor.id}
-                      studentId={monitoring.legacyNotes[0]?.student_id ?? monitoring.legacyGoals[0]?.student_id ?? ""}
-                      authorName={mentor.full_name}
-                    />
-                  </CardContent>
-                </Card>
-              ) : null}
-            </>
-          )}
-        </TabsContent>
       </Tabs>
 
       <MentorFormDialog
@@ -517,6 +449,10 @@ export function MentorDetailPage() {
         error={formError}
         onOpenChange={setFormOpen}
         onSubmit={handleSave}
+        onStatusAction={() => {
+          setFormOpen(false)
+          setStatusOpen(true)
+        }}
       />
       <ConfirmDialog
         open={Boolean(removeTarget)}

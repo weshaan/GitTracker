@@ -80,7 +80,7 @@ export function MentorStudentPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <PageHeader
           title={displayName}
-          description={`Student profile for ${state.data.organizationName}, with activity, pull request reviews, goals, and notes.`}
+          description={`Student profile for ${state.data.organizationName || "this organization"}, with activity, pull request reviews, goals, and notes.`}
         />
         <Button variant="outline" asChild>
           <Link to="/mentor/students">Back to My Students</Link>
@@ -97,17 +97,20 @@ export function MentorStudentPage() {
 
       <MentorStudentOverview
         student={state.data.student}
-        mentorName={mentorName}
         stats={state.data.stats}
+        organizationName={state.data.organizationName || "this organization"}
       />
       <section className="space-y-3">
         <div>
           <h3 className="text-lg font-semibold">Mentoring summary</h3>
           <p className="text-sm text-muted-foreground">
-            Counts from this mentor's notes and goals in {state.data.organizationName}. These totals do not score student performance.
+            Counts from this mentor's notes, goals, and pull request reviews in {state.data.organizationName || "this organization"}. These totals do not score student performance.
           </p>
         </div>
-        <MentorMentoringSummary summary={state.data.mentoringSummary} />
+        <MentorMentoringSummary
+          summary={state.data.mentoringSummary}
+          pullRequests={state.data.pullRequests}
+        />
       </section>
       <MentorOrganizationActivity organizations={state.data.organizations} />
       <MentorPullRequestList
@@ -132,27 +135,6 @@ export function MentorStudentPage() {
         canEdit
         onChanged={state.reload}
       />
-      {(state.data.legacyNotes?.length ?? 0) > 0 || (state.data.legacyGoals?.length ?? 0) > 0 ? (
-        <section className="space-y-3">
-          <h3 className="text-lg font-semibold">Historical records requiring review</h3>
-          <p className="text-sm text-muted-foreground">
-            These notes and goals were stored before organization-specific mentoring and could not be mapped confidently.
-          </p>
-          <MentorGoalsSection
-            goals={state.data.legacyGoals ?? []}
-            mentorId={mentor?.id ?? ""}
-            studentId={state.data.student.id}
-            canEdit={false}
-          />
-          <MentorMentoringHistory
-            notes={state.data.legacyNotes ?? []}
-            mentorId={mentor?.id ?? ""}
-            studentId={state.data.student.id}
-            authorName={mentorName}
-            canEdit={false}
-          />
-        </section>
-      ) : null}
       <MentorContributions
         stats={state.data.stats}
         issues={state.data.issues}

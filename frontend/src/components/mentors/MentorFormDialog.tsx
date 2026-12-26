@@ -22,6 +22,7 @@ type MentorFormDialogProps = {
   error: string | null
   onOpenChange: (open: boolean) => void
   onSubmit: (values: MentorFormValues) => Promise<void>
+  onStatusAction?: () => void
 }
 
 function initialValues(mentor?: MentorProfile | null): MentorFormValues {
@@ -39,6 +40,7 @@ function MentorFormFields({
   error,
   onOpenChange,
   onSubmit,
+  onStatusAction,
 }: Omit<MentorFormDialogProps, "open">) {
   const [values, setValues] = useState<MentorFormValues>(() => initialValues(mentor))
 
@@ -93,13 +95,20 @@ function MentorFormFields({
           }
         />
       </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={submitting}>
-          {submitting ? "Saving..." : mode === "create" ? "Send invitation" : "Save changes"}
-        </Button>
+      <DialogFooter className={mode === "edit" && onStatusAction ? "sm:justify-between" : undefined}>
+        {mode === "edit" && onStatusAction ? (
+          <Button type="button" variant="outline" onClick={onStatusAction}>
+            {mentor?.is_active ? "Deactivate mentor" : "Reactivate mentor"}
+          </Button>
+        ) : null}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={submitting}>
+            {submitting ? "Saving..." : mode === "create" ? "Send invitation" : "Save changes"}
+          </Button>
+        </div>
       </DialogFooter>
     </form>
   )
@@ -113,6 +122,7 @@ export function MentorFormDialog({
   error,
   onOpenChange,
   onSubmit,
+  onStatusAction,
 }: MentorFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -126,6 +136,7 @@ export function MentorFormDialog({
             error={error}
             onOpenChange={onOpenChange}
             onSubmit={onSubmit}
+            onStatusAction={onStatusAction}
           />
         ) : null}
       </DialogContent>

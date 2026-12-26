@@ -5,6 +5,7 @@ import {
   lastGithubActivityAt,
   lifetimeRange,
   recentMentorActivity,
+  reviewedPullRequestCount,
   reviewSummaryForOpenPullRequests,
   sortPullRequestsForReview,
   studentContributionStats,
@@ -518,7 +519,10 @@ export async function loadMentorStudentWorkspace(
     recentActivity: recentMentorActivity({ pullRequests, issues, commits }),
     notes,
     goals,
-    mentoringSummary: mentoringSummary(notes, goals),
+    mentoringSummary: {
+      ...mentoringSummary(notes, goals),
+      reviewedPullRequests: reviewedPullRequestCount(reviewedPullRequests),
+    },
   }
 }
 

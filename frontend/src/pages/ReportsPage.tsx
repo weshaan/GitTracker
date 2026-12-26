@@ -135,7 +135,6 @@ export function ReportsPage() {
           organizationCount={state.data.classification.organizations.length}
           registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
           verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
-          repositoryCount={state.data.classification.gsocRepositories.length}
         />
       ) : null}
 

@@ -105,7 +105,7 @@ export function SyncPage() {
     <div className="space-y-6">
       <PageHeader
         title="Synchronization"
-        description="Daily GitHub collection runs in GitHub Actions. This page reads sync history from Supabase and never uses GitHub or service-role credentials in the browser."
+        description="Daily GitHub collection runs in GitHub Actions."
         actions={
           <Button variant="outline" onClick={() => state.reload()}>
             Refresh status

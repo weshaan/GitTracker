@@ -36,6 +36,7 @@ export type MentoringSummary = {
   completedGoals: number
   pendingGoals: number
   overdueGoals: number
+  reviewedPullRequests: number
   totalNotes: number
   lastMentoringUpdate: string | null
 }
@@ -113,6 +114,7 @@ export function mentoringSummary(
     completedGoals: goals.filter((goal) => goal.status === "completed").length,
     pendingGoals: goals.filter((goal) => goal.status === "pending").length,
     overdueGoals: goals.filter((goal) => isGoalOverdue(goal, today)).length,
+    reviewedPullRequests: 0,
     totalNotes: notes.length,
     lastMentoringUpdate: latestNoteTimestamp(notes),
   }

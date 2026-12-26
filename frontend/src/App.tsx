@@ -13,6 +13,7 @@ import { CohortsPage } from "@/pages/CohortsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { GsocOrganizationsPage } from "@/pages/GsocOrganizationsPage"
 import { AdminsPage } from "@/pages/AdminsPage"
+import { AdminMentorStudentPage } from "@/pages/AdminMentorStudentPage"
 import { LoginPage } from "@/pages/LoginPage"
 import { MentorDetailPage } from "@/pages/MentorDetailPage"
 import { MentorHomePage } from "@/pages/MentorHomePage"
@@ -52,6 +53,7 @@ export default function App() {
                 <Route path="/students/:studentId" element={<StudentProfilePage />} />
                 <Route path="/mentors" element={<MentorsPage />} />
                 <Route path="/mentors/:mentorId" element={<MentorDetailPage />} />
+                <Route path="/mentors/:mentorId/students/:studentId" element={<AdminMentorStudentPage />} />
                 <Route path="/organizations" element={<OrganizationsPage />} />
                 <Route path="/organizations/:organizationId" element={<OrganizationDetailPage />} />
                 <Route path="/admins" element={<AdminsPage />} />

@@ -77,6 +77,7 @@ describe("mentor mentoring helpers", () => {
       completedGoals: 1,
       pendingGoals: 1,
       overdueGoals: 1,
+      reviewedPullRequests: 0,
       totalNotes: 1,
       lastMentoringUpdate: "2026-12-10T10:00:00.000Z",
     })

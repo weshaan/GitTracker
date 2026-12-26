@@ -219,6 +219,7 @@ describe("MentorStudentPage", () => {
         completedGoals: 0,
         pendingGoals: 1,
         overdueGoals: 1,
+        reviewedPullRequests: 0,
         totalNotes: 1,
         lastMentoringUpdate: "2026-12-20T10:00:00.000Z",
       },
@@ -227,13 +228,22 @@ describe("MentorStudentPage", () => {
     renderPage()
 
     expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument()
-    expect(screen.getByText("Priya Shah")).toBeInTheDocument()
+    expect(screen.getByText(/· Priya Shah/)).toBeInTheDocument()
+    expect(screen.queryByText("Assigned mentor")).not.toBeInTheDocument()
+    expect(screen.queryByText(/GitHub profile:/)).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "@adalovelace" })).toHaveAttribute(
       "href",
       "https://github.com/adalovelace",
     )
     expect(screen.getByText("NumFOCUS")).toBeInTheDocument()
     expect(screen.getByText("GSoC organisation")).toBeInTheDocument()
+    expect(screen.queryByText("Student identity and lifetime tracker totals.")).not.toBeInTheDocument()
+    expect(screen.getByText("Total PRs in NumFOCUS")).toBeInTheDocument()
+    expect(screen.queryByText("Total PRs")).not.toBeInTheDocument()
+    expect(screen.getByText("PRs reviewed")).toBeInTheDocument()
+    expect(screen.getByText("Meets taken")).toBeInTheDocument()
+    expect(screen.queryByText("Pending goals")).not.toBeInTheDocument()
+    expect(screen.queryByText("undefined")).not.toBeInTheDocument()
     expect(screen.getAllByRole("link", { name: "Open change" })[0]).toHaveAttribute(
       "href",
       "https://github.com/numpy/numpy/pull/12",
@@ -297,6 +307,7 @@ describe("MentorStudentPage", () => {
         completedGoals: 0,
         pendingGoals: 0,
         overdueGoals: 0,
+        reviewedPullRequests: 0,
         totalNotes: 0,
         lastMentoringUpdate: null,
       },

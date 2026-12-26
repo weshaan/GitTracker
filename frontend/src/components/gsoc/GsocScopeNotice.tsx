@@ -1,20 +1,17 @@
 import { useNavigate } from "react-router-dom"
 
 import { EmptyState } from "@/components/layout/EmptyState"
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 export function GsocScopeNotice({
   organizationCount,
   registeredRepositoryCount,
   verifiedOwnerCount,
-  repositoryCount,
   organizationsPath = "/gsoc-organizations",
   actionLabel = "Manage GSoC organisations",
 }: {
   organizationCount: number
   registeredRepositoryCount: number
   verifiedOwnerCount: number
-  repositoryCount: number
   organizationsPath?: string
   actionLabel?: string
 }) {
@@ -42,14 +39,5 @@ export function GsocScopeNotice({
     )
   }
 
-  return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>GSoC mode</CardTitle>
-        <CardDescription>
-          Showing activity for {repositoryCount} stored repositor{repositoryCount === 1 ? "y" : "ies"} from {registeredRepositoryCount} registered repositor{registeredRepositoryCount === 1 ? "y" : "ies"} and {verifiedOwnerCount} verified owner{verifiedOwnerCount === 1 ? "" : "s"}.
-        </CardDescription>
-      </CardHeader>
-    </Card>
-  )
+  return null
 }

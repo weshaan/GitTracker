@@ -125,6 +125,12 @@ export function isPullRequestReviewed(review: { status: boolean } | null | undef
   return review?.status === true
 }
 
+export function reviewedPullRequestCount(
+  pullRequests: Array<{ mentorReview?: { status: boolean } | null }>,
+): number {
+  return pullRequests.filter((pullRequest) => isPullRequestReviewed(pullRequest.mentorReview)).length
+}
+
 export function filterPullRequestsByReviewStatus<T extends { mentorReview?: { status: boolean } | null }>(
   pullRequests: T[],
   filter: ReviewStatusFilter,

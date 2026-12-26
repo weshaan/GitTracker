@@ -237,7 +237,7 @@ export function GsocOrganizationsPage({ readOnly = false }: { readOnly?: boolean
         description={
           readOnly
             ? "View organisations that participated in GSoC from 2022 to 2026, including registered repositories and verified GitHub owners."
-            : "Import organisations that participated in GSoC from 2022 to 2026, then register exact repositories or verify GitHub owners."
+            : "Import organisations that participated in GSoC, register exact repositories or verify GitHub owners."
         }
         actions={
           readOnly ? undefined : (
@@ -254,8 +254,7 @@ export function GsocOrganizationsPage({ readOnly = false }: { readOnly?: boolean
       <p className="text-sm text-muted-foreground">
         {state.data.length} imported organisation{state.data.length === 1 ? "" : "s"} · {registeredCount} registered
         repositor{registeredCount === 1 ? "y" : "ies"} · {verifiedOwnerCount} verified owner
-        {verifiedOwnerCount === 1 ? "" : "s"}. Exact registered repositories count as GSoC, and every stored repository
-        of a verified owner also counts.
+        {verifiedOwnerCount === 1 ? "" : "s"}.
       </p>
 
       <label className="flex max-w-md flex-col gap-1 text-xs text-muted-foreground">

@@ -249,79 +249,7 @@ export function StudentsPage({
   const paged = paginate(rows, page, PAGE_SIZE)
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={title}
-        description={
-          description ??
-          (state.data.gsocMode
-            ? "Enroll, edit, and review students. Contribution summaries show GSoC-classified activity in the current dashboard date range."
-            : "Enroll, edit, and review students. Contribution summaries use the current dashboard date range.")
-        }
-        actions={
-          readOnly ? undefined : (
-            <>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setImportResult(null)
-                  setImportOpen(true)
-                }}
-              >
-                Import CSV
-              </Button>
-              <Button
-                onClick={() => {
-                  setFormMode("create")
-                  setEditing(null)
-                  setFormError(null)
-                  setFormOpen(true)
-                }}
-              >
-                Add student
-              </Button>
-            </>
-          )
-        }
-      />
-
-      {notice ? (
-        <Alert>
-          <AlertTitle>Saved</AlertTitle>
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
-      ) : null}
-      {state.data.gsocMode && state.data.classification ? (
-        <GsocScopeNotice
-          organizationCount={state.data.classification.organizations.length}
-          registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
-          verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
-          repositoryCount={state.data.classification.gsocRepositories.length}
-          organizationsPath={gsocOrganizationsPath}
-          actionLabel={readOnly ? "View GSoC organisations" : "Manage GSoC organisations"}
-        />
-      ) : null}
-
-      {state.data.cohorts.length === 0 ? (
-        <EmptyState
-          title="No cohort selected"
-          description="Create a cohort before students can be enrolled."
-          actionLabel={readOnly ? undefined : "Manage cohorts"}
-          onAction={readOnly ? undefined : () => navigate("/cohorts")}
-        />
-      ) : null}
-
       <div className="flex flex-wrap gap-3">
-        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground">
-          Search
-          <Input
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-            placeholder="Student name or GitHub username"
-          />
-        </label>
         <FilterSelect
           label="Cohort"
           value={cohortId}
@@ -389,6 +317,75 @@ export function StudentsPage({
             { value: "commits", label: "Commits" },
           ]}
         />
+      </div>
+
+      <PageHeader
+        title={title}
+        description={description ?? "Enroll, edit, and review students."}
+        actions={
+          readOnly ? undefined : (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setImportResult(null)
+                  setImportOpen(true)
+                }}
+              >
+                Import CSV
+              </Button>
+              <Button
+                onClick={() => {
+                  setFormMode("create")
+                  setEditing(null)
+                  setFormError(null)
+                  setFormOpen(true)
+                }}
+              >
+                Add student
+              </Button>
+            </>
+          )
+        }
+      />
+
+      {notice ? (
+        <Alert>
+          <AlertTitle>Saved</AlertTitle>
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      ) : null}
+      {state.data.gsocMode && state.data.classification ? (
+        <GsocScopeNotice
+          organizationCount={state.data.classification.organizations.length}
+          registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
+          verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
+          organizationsPath={gsocOrganizationsPath}
+          actionLabel={readOnly ? "View GSoC organisations" : "Manage GSoC organisations"}
+        />
+      ) : null}
+
+      {state.data.cohorts.length === 0 ? (
+        <EmptyState
+          title="No cohort selected"
+          description="Create a cohort before students can be enrolled."
+          actionLabel={readOnly ? undefined : "Manage cohorts"}
+          onAction={readOnly ? undefined : () => navigate("/cohorts")}
+        />
+      ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+          Search
+          <Input
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setPage(1)
+            }}
+            placeholder="Student name or GitHub username"
+          />
+        </label>
       </div>
 
       {state.data.students.length === 0 ? (

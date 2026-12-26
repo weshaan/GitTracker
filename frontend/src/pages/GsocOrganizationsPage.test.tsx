@@ -57,6 +57,13 @@ describe("GsocOrganizationsPage", () => {
 
     expect(await screen.findByRole("button", { name: "Import from GSoC API" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Manage" })).toBeInTheDocument()
+    expect(
+      screen.getByText("Import organisations that participated in GSoC, register exact repositories or verify GitHub owners."),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/from 2022 to 2026, then/)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("Exact registered repositories count as GSoC, and every stored repository of a verified owner also counts."),
+    ).not.toBeInTheDocument()
   })
 
   it("shows a read-only organisation list for mentors", async () => {
@@ -68,6 +75,9 @@ describe("GsocOrganizationsPage", () => {
     )
 
     expect(await screen.findByText("NumFOCUS")).toBeInTheDocument()
+    expect(
+      screen.queryByText("Exact registered repositories count as GSoC, and every stored repository of a verified owner also counts."),
+    ).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Import from GSoC API" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Manage" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "View" }))

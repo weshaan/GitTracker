@@ -4,7 +4,6 @@ import { Link, useNavigate } from "react-router-dom"
 import { ActiveBadge } from "@/components/dashboard/StatusBadge"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
-import { GithubLink } from "@/components/layout/GithubLink"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
@@ -176,7 +175,6 @@ export function MentorsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Mentor</TableHead>
-                <TableHead>GitHub username</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Organizations</TableHead>
@@ -197,31 +195,23 @@ export function MentorsPage() {
                       {mentor.full_name}
                     </button>
                   </TableCell>
-                  <TableCell>
-                    {mentor.github_username ? (
-                      <GithubLink href={`https://github.com/${mentor.github_username}`}>
-                        {mentor.github_username}
-                      </GithubLink>
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
                   <TableCell>{mentor.email}</TableCell>
                   <TableCell>
                     <ActiveBadge active={mentor.is_active} />
                   </TableCell>
-                  <TableCell>{mentor.assigned_organization_count}</TableCell>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="font-medium underline-offset-4 hover:underline"
+                      onClick={() => navigate(`/mentors/${mentor.id}`)}
+                    >
+                      {mentor.assigned_organization_count}
+                    </button>
+                  </TableCell>
                   <TableCell>{mentor.assigned_student_count}</TableCell>
                   <TableCell>{formatUtcDate(mentor.created_at)}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigate(`/mentors/${mentor.id}`)}
-                      >
-                        View organizations
-                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -234,16 +224,6 @@ export function MentorsPage() {
                       >
                         Edit
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setActionError(null)
-                          setStatusTarget(mentor)
-                        }}
-                      >
-                        {mentor.is_active ? "Deactivate" : "Reactivate"}
-                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -254,7 +234,7 @@ export function MentorsPage() {
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-lg font-medium">Unassigned organizations</h3>
+        <h3 className="text-lg font-medium">Unassigned organizations where our students have contributed to</h3>
         {state.data.unassigned.length === 0 ? (
           <EmptyState
             title="No unassigned organizations"
@@ -329,6 +309,15 @@ export function MentorsPage() {
         error={formError}
         onOpenChange={setFormOpen}
         onSubmit={handleSave}
+        onStatusAction={
+          formMode === "edit" && editing
+            ? () => {
+                setFormOpen(false)
+                setActionError(null)
+                setStatusTarget(editing)
+              }
+            : undefined
+        }
       />
       <ConfirmDialog
         open={Boolean(statusTarget)}

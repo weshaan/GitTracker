@@ -244,7 +244,6 @@ export function StudentProfilePage({
     ? totalsFromRecords(state.data.records)
     : sumSnapshots(state.data.snapshots)
   const openPrs = state.data.pullRequestCounts.open
-  const mergedPrs = state.data.pullRequestCounts.merged
   const closedPrs = state.data.pullRequestCounts.closed
   const pagedPrs = state.data.pullRequests.rows
   const pagedReviewsReceived = paginate(state.data.reviewsReceived, reviewReceivedPage, PAGE_SIZE)
@@ -252,13 +251,16 @@ export function StudentProfilePage({
 
   return (
     <div className="space-y-6">
+      <DashboardFilters
+        cohorts={state.data.cohorts}
+        students={state.data.students}
+        repositories={state.data.repositories}
+        showStudent={false}
+        showType={false}
+      />
+
       <PageHeader
-        title={studentDisplayName(student)}
-        description={
-          state.data.gsocMode
-            ? "GSoC-classified public GitHub contribution history for this enrolled student."
-            : "Public GitHub contribution history for this enrolled student."
-        }
+        title="Student profile"
         actions={
           readOnly ? (
             state.data.mentorMembership.length > 0 ? (
@@ -282,20 +284,11 @@ export function StudentProfilePage({
         }
       />
 
-      <DashboardFilters
-        cohorts={state.data.cohorts}
-        students={state.data.students}
-        repositories={state.data.repositories}
-        showStudent={false}
-        showType={false}
-      />
-
       {state.data.gsocMode && state.data.classification ? (
         <GsocScopeNotice
           organizationCount={state.data.classification.organizations.length}
           registeredRepositoryCount={state.data.classification.registeredRepositoryCount}
           verifiedOwnerCount={state.data.classification.verifiedOwnerCount}
-          repositoryCount={state.data.classification.gsocRepositories.length}
           organizationsPath={gsocOrganizationsPath}
           actionLabel={readOnly ? "View GSoC organisations" : "Manage GSoC organisations"}
         />
@@ -322,11 +315,6 @@ export function StudentProfilePage({
             <a href={profileUrl} target="_blank" rel="noreferrer" className="text-sm underline-offset-4 hover:underline">
               GitHub profile
             </a>
-            {!student.avatar_url || !student.github_name ? (
-              <p className="text-xs text-muted-foreground">
-                GitHub profile details are incomplete until synchronization validates this account.
-              </p>
-            ) : null}
             {!synced ? (
               <p className="text-xs text-muted-foreground">
                 {syncState?.status === "failed"
@@ -337,12 +325,6 @@ export function StudentProfilePage({
           </div>
         </CardContent>
       </Card>
-
-      <StudentOrganizationSummary
-        rows={state.data.organizationActivity}
-        organizations={state.data.gsocOrganizations}
-        organizationBasePath={readOnly ? "/mentor/organizations" : "/organizations"}
-      />
 
       <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {[
@@ -364,11 +346,12 @@ export function StudentProfilePage({
           </Card>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        {state.data.gsocMode
-          ? "Range metrics come from GSoC-classified contribution records. Open, merged, and closed PR counts use the same stored pull request states."
-          : "Range metrics come from daily snapshots. Open, merged, and closed PR counts are current stored states, with merged pull requests classified separately from ordinary closed pull requests."} Current merged count: {synced ? mergedPrs : "—"}.
-      </p>
+
+      <StudentOrganizationSummary
+        rows={state.data.organizationActivity}
+        organizations={state.data.gsocOrganizations}
+        organizationBasePath={readOnly ? "/mentor/organizations" : "/organizations"}
+      />
 
       {state.data.gsocMode && state.data.records ? (
         recordsHaveNoActivity(state.data.records) ? (

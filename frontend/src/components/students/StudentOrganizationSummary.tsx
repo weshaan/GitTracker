@@ -22,7 +22,7 @@ export function StudentOrganizationSummary({
   organizationBasePath: string
 }) {
   const names = new Map(organizations.map((organization) => [organization.id, organization.name]))
-  const sorted = [...rows].sort((left, right) => right.open_pull_requests - left.open_pull_requests)
+  const sorted = [...rows].sort((left, right) => right.merged_pull_requests - left.merged_pull_requests)
 
   return (
     <section className="space-y-3">

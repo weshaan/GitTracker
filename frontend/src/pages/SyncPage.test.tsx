@@ -75,6 +75,9 @@ describe("SyncPage", () => {
     )
 
     expect(await screen.findByText("Synchronization")).toBeInTheDocument()
+    expect(
+      screen.queryByText("This page reads sync history from Supabase and never uses GitHub or service-role credentials in the browser."),
+    ).not.toBeInTheDocument()
     expect(screen.getAllByText("partial_failure").length).toBeGreaterThan(0)
     expect(screen.getByText("GitHub account not found")).toBeInTheDocument()
     expect(screen.getByText("run-latest")).toBeInTheDocument()

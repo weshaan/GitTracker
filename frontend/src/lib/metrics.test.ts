@@ -6,7 +6,6 @@ import {
   contributionStatus,
   countReviewsGiven,
   countReviewsReceived,
-  periodChange,
   sumSnapshots,
 } from "@/lib/metrics"
 import type { DailySnapshot, PullRequest, Review } from "@/types/database"
@@ -55,11 +54,6 @@ describe("dashboard metric calculations", () => {
       reviewsReceived: 2,
       totalActivity: 14,
     })
-  })
-
-  it("does not invent a previous-period change for all-time ranges", () => {
-    expect(periodChange(10, null)).toBeNull()
-    expect(periodChange(12, 10)).toBe("+2 vs previous period")
   })
 })
 

@@ -22,9 +22,6 @@ export type ContributionStatus =
   | "moderate"
   | "high"
 
-export const CONTRIBUTION_STATUS_HELP =
-  "Status uses snapshot total_activity in the selected UTC date range. Unsynced means no successful GitHub sync yet. None = 0, Low = 1–9, Moderate = 10–29, High = 30+."
-
 export function emptyTotals(): SnapshotTotals {
   return {
     prsCreated: 0,
@@ -128,32 +125,6 @@ export function statusLabel(status: ContributionStatus): string {
     case "high":
       return "High"
   }
-}
-
-export function periodChange(current: number, previous: number | null): string | null {
-  if (previous === null) {
-    return null
-  }
-  const delta = current - previous
-  if (delta === 0) {
-    return "No change vs previous period"
-  }
-  const sign = delta > 0 ? "+" : ""
-  return `${sign}${delta} vs previous period`
-}
-
-export function comparisonHint(
-  current: number,
-  previous: number | null,
-  previousHasData: boolean,
-): string | null {
-  if (previous === null) {
-    return "All-time totals have no previous period."
-  }
-  if (!previousHasData) {
-    return "Previous period has no snapshot data."
-  }
-  return periodChange(current, previous)
 }
 
 export function uniqueCommitKey(repositoryId: string, sha: string): string {

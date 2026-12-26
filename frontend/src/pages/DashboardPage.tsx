@@ -30,12 +30,12 @@ import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
 import { aggregateSnapshotsByDate } from "@/lib/charts"
 import { downloadCsv } from "@/lib/csv"
-import { formatUtcDate, formatUtcDateTime, previousRange } from "@/lib/dates"
+import { formatUtcDate, formatUtcDateTime } from "@/lib/dates"
 import {
   buildStudentActivityRowsFromRecords,
   studentsWithActivity,
 } from "@/lib/gsoc-metrics"
-import { CONTRIBUTION_STATUS_HELP, comparisonHint, sumSnapshots } from "@/lib/metrics"
+import { sumSnapshots } from "@/lib/metrics"
 import { paginate } from "@/lib/pagination"
 import { studentSummaryCsv } from "@/lib/reports"
 import { totalsFromRecords, trendsFromRecords } from "@/lib/repository-metrics"
@@ -94,7 +94,6 @@ export function DashboardPage({
     ])
     const scoped = scopedStudents(students, filters)
     const studentIds = scoped.map((student) => student.id)
-    const previous = previousRange(filters.dateRange)
     const classification = gsocMode ? await loadGsocClassification() : null
     const repositoryIds = scopedRepositoryIds(gsocMode, classification, filters.repositoryId)
     const visibleRepositories = gsocMode ? (classification?.gsocRepositories ?? []) : repositories
@@ -106,14 +105,6 @@ export function DashboardPage({
         repositoryIds,
         range: filters.dateRange,
       })
-      const previousRecords = previous
-        ? await listContributionRecords({
-            studentIds,
-            repositoryId: filters.repositoryId,
-            repositoryIds,
-            range: previous,
-          })
-        : null
       const activity = await listRecentActivity({
         students: scoped,
         range: filters.dateRange,
@@ -129,18 +120,8 @@ export function DashboardPage({
         lastSuccessfulSync,
         scoped,
         snapshots: [],
-        previousSnapshots: [],
         lifetimeSnapshots: [],
         totals: totalsFromRecords(currentRecords),
-        previousTotals: previousRecords ? totalsFromRecords(previousRecords) : null,
-        previousHasData: Boolean(
-          previousRecords &&
-            previousRecords.pullRequests.length +
-              previousRecords.issues.length +
-              previousRecords.commits.length +
-              previousRecords.reviews.length >
-              0,
-        ),
         trends: trendsFromRecords(currentRecords, filters.dateRange),
         activity,
         repositoryScoped: true,
@@ -156,13 +137,6 @@ export function DashboardPage({
         repositoryId: filters.repositoryId,
         range: filters.dateRange,
       })
-      const previousRecords = previous
-        ? await listRepositoryScopedRecords({
-            studentIds,
-            repositoryId: filters.repositoryId,
-            range: previous,
-          })
-        : null
       const activity = await listRecentActivity({
         students: scoped,
         range: filters.dateRange,
@@ -177,16 +151,8 @@ export function DashboardPage({
         lastSuccessfulSync,
         scoped,
         snapshots: [],
-        previousSnapshots: [],
         lifetimeSnapshots: await listLifetimeActivitySnapshots(studentIds),
         totals: totalsFromRecords(currentRecords),
-        previousTotals: previousRecords ? totalsFromRecords(previousRecords) : null,
-        previousHasData: Boolean(previousRecords && (
-          previousRecords.pullRequests.length +
-          previousRecords.issues.length +
-          previousRecords.commits.length +
-          previousRecords.reviews.length
-        ) > 0),
         trends: trendsFromRecords(currentRecords, filters.dateRange),
         activity,
         repositoryScoped: true,
@@ -196,9 +162,8 @@ export function DashboardPage({
       }
     }
 
-    const [snapshots, previousSnapshots, lifetimeSnapshots, activity] = await Promise.all([
+    const [snapshots, lifetimeSnapshots, activity] = await Promise.all([
       listSnapshots({ range: filters.dateRange, studentIds }),
-      previous ? listSnapshots({ range: previous, studentIds }) : Promise.resolve([]),
       listLifetimeActivitySnapshots(studentIds),
       listRecentActivity({
         students: scoped,
@@ -216,11 +181,8 @@ export function DashboardPage({
       lastSuccessfulSync,
       scoped,
       snapshots,
-      previousSnapshots,
       lifetimeSnapshots,
       totals: sumSnapshots(snapshots),
-      previousTotals: previous ? sumSnapshots(previousSnapshots) : null,
-      previousHasData: previousSnapshots.length > 0,
       trends: aggregateSnapshotsByDate(snapshots, filters.dateRange),
       activity,
       repositoryScoped: false,
@@ -283,8 +245,12 @@ export function DashboardPage({
       ? student.student_sync_states[0]?.last_successful_sync_at
       : student.student_sync_states.last_successful_sync_at),
   ).length
+  const gsocActiveStudents =
+    data.gsocMode && data.records
+      ? studentsWithActivity(buildStudentActivityRowsFromRecords(data.scoped, data.records))
+      : 0
   const activeContributors = data.gsocMode
-    ? String(studentsWithActivity(rows))
+    ? String(gsocActiveStudents)
     : data.repositoryScoped
       ? "—"
       : String(
@@ -293,69 +259,38 @@ export function DashboardPage({
           ).length,
         )
 
-  const previous = data.previousTotals
-  const gsocActiveStudents =
-    data.gsocMode && data.records
-      ? studentsWithActivity(buildStudentActivityRowsFromRecords(data.scoped, data.records))
-      : 0
   const metrics = [
-    ...(data.gsocMode
-      ? [
-          {
-            label: "Students with GSoC activity",
-            value: String(gsocActiveStudents),
-            hint: "Students with GSoC-classified contributions in the selected UTC range.",
-          },
-          {
-            label: "GSoC repositories",
-            value: String(data.classification?.gsocRepositories.length ?? 0),
-            hint: "Stored repositories that match a registered GSoC repository or a verified GitHub owner.",
-          },
-          {
-            label: "GSoC pull requests",
-            value: String(data.totals.prsCreated),
-            hint: "Pull requests counted with the tracker's existing date-range rules.",
-          },
-        ]
-      : []),
     {
       label: "Total enrolled students",
       value: String(data.scoped.length),
-      hint: `${data.students.length} enrolled overall`,
     },
     {
-      label: "Active contributors",
-      value: data.gsocMode ? String(gsocActiveStudents) : activeContributors,
-      hint: data.gsocMode
-        ? "Students with GSoC activity in the selected UTC range."
-        : data.repositoryScoped
+      label: data.gsocMode ? "Active GSoC contributors" : "Active contributors",
+      value: activeContributors,
+      hint:
+        !data.gsocMode && data.repositoryScoped
           ? "Contributor counts use daily snapshots and are hidden while a repository filter is applied."
-          : "Students with snapshot activity in the selected UTC range.",
+          : undefined,
     },
     {
-      label: "Total pull requests",
+      label: data.gsocMode ? "Total GSoC pull requests" : "Total pull requests",
       value: String(data.totals.prsCreated),
-      hint: comparisonHint(data.totals.prsCreated, previous?.prsCreated ?? null, data.previousHasData),
     },
     {
-      label: "Merged pull requests",
+      label: data.gsocMode ? "Merged GSoC pull requests" : "Merged pull requests",
       value: String(data.totals.prsMerged),
-      hint: comparisonHint(data.totals.prsMerged, previous?.prsMerged ?? null, data.previousHasData),
     },
     {
-      label: "Total issues",
+      label: data.gsocMode ? "Total GSoC issues" : "Total issues",
       value: String(data.totals.issuesCreated),
-      hint: comparisonHint(data.totals.issuesCreated, previous?.issuesCreated ?? null, data.previousHasData),
     },
     {
       label: "Total commits",
       value: String(data.totals.commits),
-      hint: comparisonHint(data.totals.commits, previous?.commits ?? null, data.previousHasData),
     },
     {
       label: "Total reviews",
       value: String(data.totals.reviewsGiven),
-      hint: comparisonHint(data.totals.reviewsGiven, previous?.reviewsGiven ?? null, data.previousHasData),
     },
   ]
 
@@ -364,14 +299,20 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6">
+      <DashboardFilters
+        cohorts={data.cohorts}
+        students={data.students}
+        repositories={data.repositories}
+      />
+
       <PageHeader
         title={isMentorView ? "Overview" : "Dashboard"}
         description={
           isMentorView
             ? "Read-only cohort contribution activity. Mentors cannot change student records from this page."
             : data.gsocMode
-              ? "GSoC mode shows activity in registered repositories and in every stored repository of a verified GitHub owner. Existing student and contribution records are reused."
-              : "Monitor publicly observable GitHub contributions for enrolled students. Metrics use UTC daily snapshots unless a repository filter requires record-level queries."
+              ? "GSoC mode shows activity in registered repositories and in every stored repository of a verified GitHub owner."
+              : "Monitor publicly observable GitHub contributions for all enrolled students."
         }
         actions={
           isMentorView ? undefined : (
@@ -385,18 +326,11 @@ export function DashboardPage({
         }
       />
 
-      <DashboardFilters
-        cohorts={data.cohorts}
-        students={data.students}
-        repositories={data.repositories}
-      />
-
       {data.gsocMode && data.classification ? (
         <GsocScopeNotice
           organizationCount={data.classification.organizations.length}
           registeredRepositoryCount={data.classification.registeredRepositoryCount}
           verifiedOwnerCount={data.classification.verifiedOwnerCount}
-          repositoryCount={data.classification.gsocRepositories.length}
         />
       ) : null}
 
@@ -429,23 +363,9 @@ export function DashboardPage({
 
       <MetricCards items={metrics} />
 
-      {data.trends.every((point) => point.activity === 0) ? (
-        <EmptyState
-          title="No contributions found"
-          description={
-            data.gsocMode
-              ? "No GSoC-classified activity was found for the selected filters."
-              : "No snapshot or repository activity was found for the selected filters."
-          }
-        />
-      ) : (
-        <TrendCharts data={data.trends} />
-      )}
-
       <Card>
         <CardHeader>
           <CardTitle>Student activity overview</CardTitle>
-          <CardDescription>{CONTRIBUTION_STATUS_HELP}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-3">
@@ -653,6 +573,19 @@ export function DashboardPage({
           )}
         </CardContent>
       </Card>
+
+      {data.trends.every((point) => point.activity === 0) ? (
+        <EmptyState
+          title="No contributions found"
+          description={
+            data.gsocMode
+              ? "No GSoC-classified activity was found for the selected filters."
+              : "No snapshot or repository activity was found for the selected filters."
+          }
+        />
+      ) : (
+        <TrendCharts data={data.trends} />
+      )}
 
       {data.gsocMode && data.classification && data.classification.gsocRepositories.length > 0 ? (
         <Card>

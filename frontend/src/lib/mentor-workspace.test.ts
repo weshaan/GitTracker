@@ -7,6 +7,7 @@ import {
   formatDaysOpen,
   groupOrganizationActivity,
   lastGithubActivityAt,
+  reviewedPullRequestCount,
   reviewSummaryForOpenPullRequests,
   sortPullRequestsByRecentActivity,
   sortPullRequestsForReview,
@@ -211,6 +212,17 @@ describe("mentor workspace aggregation", () => {
       pendingPullRequests: 1,
       completionPercent: 50,
     })
+  })
+
+  it("counts reviewed pull requests across open, merged, and closed states", () => {
+    expect(
+      reviewedPullRequestCount([
+        { mentorReview: null },
+        { mentorReview: { status: true } },
+        { mentorReview: { status: false } },
+        { mentorReview: { status: true } },
+      ]),
+    ).toBe(2)
   })
 
   it("sorts open pending pull requests ahead of reviewed and closed ones", () => {

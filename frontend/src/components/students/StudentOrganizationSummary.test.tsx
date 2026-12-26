@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 import { StudentOrganizationSummary } from "@/components/students/StudentOrganizationSummary"
 
 describe("StudentOrganizationSummary", () => {
-  it("lists organizations by open pull requests and links to the organization page", () => {
+  it("lists organizations by merged pull requests and links to the organization page", () => {
     render(
       <MemoryRouter>
         <StudentOrganizationSummary
@@ -54,8 +54,8 @@ describe("StudentOrganizationSummary", () => {
 
     expect(screen.getByRole("heading", { name: "GSoC Organizations" })).toBeInTheDocument()
     const links = screen.getAllByRole("link")
-    expect(links[0]).toHaveAttribute("href", "/organizations/org-a")
-    expect(links[1]).toHaveAttribute("href", "/organizations/org-b")
+    expect(links[0]).toHaveAttribute("href", "/organizations/org-b")
+    expect(links[1]).toHaveAttribute("href", "/organizations/org-a")
     expect(screen.getByText("3")).toBeInTheDocument()
     expect(screen.getByText("4")).toBeInTheDocument()
   })

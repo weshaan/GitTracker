@@ -130,12 +130,6 @@ export function DashboardFilters({
           />
         ) : null}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Dates use UTC calendar days, matching GitHub snapshot storage.
-        {filters.dateRange.start && filters.dateRange.end
-          ? ` Current range: ${filters.dateRange.start} to ${filters.dateRange.end}.`
-          : " Current range: all synchronized history."}
-      </p>
     </div>
   )
 }
