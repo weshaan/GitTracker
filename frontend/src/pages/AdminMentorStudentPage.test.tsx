@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AdminMentorStudentPage } from "@/pages/AdminMentorStudentPage"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
+import { listAdminStudentReviews } from "@/services/admin-student-reviews"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import { loadAdminMentorStudentActivity } from "@/services/mentor-organization-workspace"
 import { getMentor } from "@/services/mentors"
@@ -34,6 +35,19 @@ vi.mock("@/services/mentors", async () => {
 
 vi.mock("@/services/mentor-meetings", () => ({
   listMentorStudentMeetings: vi.fn(),
+}))
+
+vi.mock("@/services/admin-student-reviews", () => ({
+  listAdminStudentReviews: vi.fn(),
+}))
+
+vi.mock("@/hooks/auth-context", () => ({
+  useAuth: () => ({
+    user: { id: "admin-user-1" },
+    mentor: null,
+    isAdmin: true,
+    isMentor: false,
+  }),
 }))
 
 function pullRequest(overrides: Partial<PullRequest> & Pick<PullRequest, "id" | "title" | "state" | "is_merged">): PullRequest {
@@ -80,6 +94,7 @@ describe("AdminMentorStudentPage", () => {
     vi.mocked(loadAdminMentorStudentActivity).mockResolvedValue([])
     vi.mocked(loadAdditionalMentorStudentWorkspace).mockResolvedValue(null)
     vi.mocked(listMentorStudentMeetings).mockResolvedValue([])
+    vi.mocked(listAdminStudentReviews).mockResolvedValue([])
   })
 
   it("shows a missing student state when the mentor has no current activity with that student", async () => {

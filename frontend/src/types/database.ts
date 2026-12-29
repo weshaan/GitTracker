@@ -184,6 +184,18 @@ export type MentorStudentNote = {
   updated_at: string
 }
 
+export type AdminStudentReview = {
+  id: string
+  student_id: string
+  note_type: MentorNoteType
+  title: string | null
+  content: string
+  author_name: string
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
 export type MentorAdditionalStudent = {
   id: string
   mentor_id: string

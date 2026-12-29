@@ -183,6 +183,7 @@ describe("MentorOverviewPage", () => {
     expect(await screen.findByText("Total enrolled students")).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Overview" })).toBeInTheDocument()
     expect(screen.getByText("Monitor publicly observable GitHub contributions for your students.")).toBeInTheDocument()
+    expect(screen.queryByText("Mentor activity overview")).not.toBeInTheDocument()
     expect(screen.getByText("Student activity overview")).toBeInTheDocument()
     expect(screen.getByText("Recent activity")).toBeInTheDocument()
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument()

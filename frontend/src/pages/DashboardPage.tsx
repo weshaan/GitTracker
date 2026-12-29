@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom"
 
 import { ActivityTypeBadge } from "@/components/dashboard/ActivityTypeBadge"
 import { MetricCards } from "@/components/dashboard/MetricCards"
-import { StatusBadge } from "@/components/dashboard/StatusBadge"
+import { ActiveBadge, StatusBadge } from "@/components/dashboard/StatusBadge"
 import { TrendCharts } from "@/components/dashboard/TrendCharts"
 import { DashboardFilters } from "@/components/filters/DashboardFilters"
 import { GsocScopeNotice } from "@/components/gsoc/GsocScopeNotice"
@@ -36,6 +36,11 @@ import {
   buildStudentActivityRowsFromRecords,
   studentsWithActivity,
 } from "@/lib/gsoc-metrics"
+import {
+  filterAdminDashboardMentorRows,
+  sortAdminDashboardMentorRows,
+  type MentorDashboardSortKey,
+} from "@/lib/admin-dashboard-mentors"
 import { sumSnapshots } from "@/lib/metrics"
 import { paginate } from "@/lib/pagination"
 import { studentSummaryCsv } from "@/lib/reports"
@@ -49,6 +54,7 @@ import {
   studentDisplayName,
   type StudentSortKey,
 } from "@/lib/students"
+import { loadAdminDashboardMentorRows } from "@/services/admin-dashboard-mentors"
 import { listRecentActivity } from "@/services/activity"
 import { listCohorts } from "@/services/cohorts"
 import { listContributionRecords, listRepositoryScopedRecords } from "@/services/contributions"
@@ -86,6 +92,11 @@ export function DashboardPage({
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
   const [studentPage, setStudentPage] = useState(1)
   const [activityPage, setActivityPage] = useState(1)
+  const [mentorSearch, setMentorSearch] = useState("")
+  const [mentorActiveFilter, setMentorActiveFilter] = useState<"all" | "active" | "inactive">("all")
+  const [mentorSortKey, setMentorSortKey] = useState<MentorDashboardSortKey>("name")
+  const [mentorSortDirection, setMentorSortDirection] = useState<"asc" | "desc">("asc")
+  const [mentorPage, setMentorPage] = useState(1)
 
   const queryKey = JSON.stringify({ filters, gsocMode, mentorId: mentor?.id ?? null })
   const state = useAsync(async () => {
@@ -204,6 +215,33 @@ export function DashboardPage({
     }
   }, `${queryKey}-${audience}`)
 
+  const mentorOverviewState = useAsync(async () => {
+    if (isMentorView) {
+      return []
+    }
+    return loadAdminDashboardMentorRows()
+  }, isMentorView ? "mentor-overview-skip" : "admin-mentor-overview")
+
+  const mentorRows = useMemo(() => {
+    if (!mentorOverviewState.data) {
+      return []
+    }
+    return sortAdminDashboardMentorRows(
+      filterAdminDashboardMentorRows(mentorOverviewState.data, {
+        search: mentorSearch,
+        active: mentorActiveFilter,
+      }),
+      mentorSortKey,
+      mentorSortDirection,
+    )
+  }, [
+    mentorOverviewState.data,
+    mentorSearch,
+    mentorActiveFilter,
+    mentorSortKey,
+    mentorSortDirection,
+  ])
+
   const rows = useMemo(() => {
     if (!state.data) {
       return []
@@ -303,6 +341,7 @@ export function DashboardPage({
 
   const pagedStudents = paginate(rows, studentPage, PAGE_SIZE)
   const pagedActivity = paginate(data.activity, activityPage, PAGE_SIZE)
+  const pagedMentors = paginate(mentorRows, mentorPage, PAGE_SIZE)
 
   return (
     <div className="space-y-6">
@@ -362,6 +401,150 @@ export function DashboardPage({
       ) : null}
 
       <MetricCards items={metrics} />
+
+      {isMentorView ? null : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Mentor activity overview</CardTitle>
+            <CardDescription>
+              Mentoring workload and pull request review progress for each mentor.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {mentorOverviewState.status === "loading" ? <LoadingBlock rows={5} /> : null}
+            {mentorOverviewState.status === "error" ? (
+              <ErrorState
+                message={mentorOverviewState.error ?? "Unable to load mentor activity."}
+                onRetry={mentorOverviewState.reload}
+              />
+            ) : null}
+            {mentorOverviewState.status === "success" ? (
+              <>
+                <div className="flex flex-wrap gap-3">
+                  <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+                    Search
+                    <Input
+                      value={mentorSearch}
+                      onChange={(event) => {
+                        setMentorSearch(event.target.value)
+                        setMentorPage(1)
+                      }}
+                      placeholder="Mentor name or email"
+                    />
+                  </label>
+                  <FilterSelect
+                    label="Status"
+                    value={mentorActiveFilter}
+                    onChange={(value) => {
+                      setMentorActiveFilter(value as typeof mentorActiveFilter)
+                      setMentorPage(1)
+                    }}
+                    options={[
+                      { value: "all", label: "All mentors" },
+                      { value: "active", label: "Active" },
+                      { value: "inactive", label: "Inactive" },
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Sort by"
+                    value={mentorSortKey}
+                    onChange={(value) => setMentorSortKey(value as MentorDashboardSortKey)}
+                    options={[
+                      { value: "name", label: "Name" },
+                      { value: "organizations", label: "Organizations" },
+                      { value: "students", label: "Students" },
+                      { value: "meets", label: "Meets taken" },
+                      { value: "totalPrs", label: "Total PRs" },
+                      { value: "reviewedPrs", label: "Reviewed PRs" },
+                      { value: "pendingPrs", label: "Pending PRs" },
+                      { value: "notes", label: "Notes" },
+                      { value: "goals", label: "Goals created" },
+                      { value: "lastMentoring", label: "Last mentoring activity" },
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Direction"
+                    value={mentorSortDirection}
+                    onChange={(value) => setMentorSortDirection(value as "asc" | "desc")}
+                    options={[
+                      { value: "asc", label: "Ascending" },
+                      { value: "desc", label: "Descending" },
+                    ]}
+                  />
+                </div>
+
+                {mentorRows.length === 0 ? (
+                  <EmptyState
+                    title="No matching mentors"
+                    description="Adjust search or filters to see mentor activity."
+                  />
+                ) : (
+                  <>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Mentor</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Organizations</TableHead>
+                          <TableHead>Students</TableHead>
+                          <TableHead>Meets taken</TableHead>
+                          <TableHead>Total PRs</TableHead>
+                          <TableHead>Reviewed PRs</TableHead>
+                          <TableHead>Pending PRs</TableHead>
+                          <TableHead>Notes</TableHead>
+                          <TableHead>Goals created</TableHead>
+                          <TableHead>Last mentoring activity</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pagedMentors.map((mentorRow) => (
+                          <TableRow
+                            key={mentorRow.mentor.id}
+                            className="cursor-pointer"
+                            onClick={() => navigate(`/mentors/${mentorRow.mentor.id}`)}
+                          >
+                            <TableCell>
+                              <Link
+                                to={`/mentors/${mentorRow.mentor.id}`}
+                                className="font-medium underline-offset-4 hover:underline"
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                {mentorRow.mentor.full_name}
+                              </Link>
+                            </TableCell>
+                            <TableCell>
+                              <ActiveBadge active={mentorRow.mentor.is_active} />
+                            </TableCell>
+                            <TableCell>{mentorRow.assignedOrganizationCount}</TableCell>
+                            <TableCell>{mentorRow.studentCount}</TableCell>
+                            <TableCell>{mentorRow.meetsTaken}</TableCell>
+                            <TableCell>{mentorRow.totalPullRequests}</TableCell>
+                            <TableCell>{mentorRow.reviewedPullRequests}</TableCell>
+                            <TableCell>{mentorRow.pendingPullRequests}</TableCell>
+                            <TableCell>{mentorRow.noteCount}</TableCell>
+                            <TableCell>{mentorRow.goalCount}</TableCell>
+                            <TableCell>
+                              {mentorRow.lastMentoringActivity
+                                ? formatUtcDateTime(mentorRow.lastMentoringActivity)
+                                : "—"}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                    <PaginationBar
+                      page={mentorPage}
+                      pageSize={PAGE_SIZE}
+                      total={mentorRows.length}
+                      onPageChange={setMentorPage}
+                    />
+                  </>
+                )}
+              </>
+            ) : null}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -453,8 +636,8 @@ export function DashboardPage({
                     <TableHead>Issues</TableHead>
                     <TableHead>Commits</TableHead>
                     <TableHead>Reviews given</TableHead>
-                    <TableHead>Last activity</TableHead>
                     <TableHead>Contribution status</TableHead>
+                    <TableHead>Last activity</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -480,10 +663,10 @@ export function DashboardPage({
                       <TableCell>{metricDisplay(row.synced, row.totals.commits)}</TableCell>
                       <TableCell>{metricDisplay(row.synced, row.totals.reviewsGiven)}</TableCell>
                       <TableCell>
-                        {row.synced ? formatUtcDate(row.lastActivity) : "Not synchronized"}
+                        <StatusBadge status={row.status} />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={row.status} />
+                        {row.synced ? formatUtcDate(row.lastActivity) : "Not synchronized"}
                       </TableCell>
                     </TableRow>
                   ))}

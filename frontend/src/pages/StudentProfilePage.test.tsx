@@ -38,6 +38,7 @@ vi.mock("@/services/gsoc-scope", () => ({
 vi.mock("@/hooks/auth-context", () => ({
   useAuth: () => ({
     mentor: null,
+    user: { id: "admin-user-1" },
     isAdmin: true,
     isMentor: false,
   }),
@@ -56,6 +57,9 @@ vi.mock("@/services/mentor-mentoring", () => ({
 vi.mock("@/services/mentors", () => ({
   listMentors: vi.fn(),
 }))
+vi.mock("@/services/admin-student-reviews", () => ({
+  listAdminStudentReviews: vi.fn(),
+}))
 
 import { listCohorts } from "@/services/cohorts"
 import {
@@ -72,6 +76,7 @@ import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
 import { listGsocOrganizations } from "@/services/gsoc-organizations"
 import { listMentorStudentGoals, listMentorStudentNotes } from "@/services/mentor-mentoring"
+import { listAdminStudentReviews } from "@/services/admin-student-reviews"
 import { listMentors } from "@/services/mentors"
 import { listMentorOrganizationStudents, listStudentOrganizationActivity } from "@/services/organizations"
 import { getStudent, listStudents } from "@/services/students"
@@ -101,6 +106,7 @@ describe("student profile data loading", () => {
     vi.mocked(listMentorStudentNotes).mockResolvedValue([])
     vi.mocked(listMentorStudentGoals).mockResolvedValue([])
     vi.mocked(listMentors).mockResolvedValue([])
+    vi.mocked(listAdminStudentReviews).mockResolvedValue([])
   })
 
   it("shows a not-found state when the student does not exist", async () => {
@@ -182,8 +188,10 @@ describe("student profile data loading", () => {
     expect(mergedPrs.compareDocumentPosition(organizations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(openPrs.compareDocumentPosition(organizations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const goals = screen.getByRole("heading", { name: "Goals" })
+    const adminReviews = screen.getByRole("heading", { name: "Admin reviews" })
     const notes = screen.getByRole("heading", { name: "Mentoring notes" })
-    expect(goals.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(goals.compareDocumentPosition(adminReviews) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(adminReviews.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(notes.compareDocumentPosition(organizations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByText("This student has no goals from mentors yet.")).toBeInTheDocument()
     expect(screen.getByText("This student has no mentoring notes from mentors yet.")).toBeInTheDocument()
@@ -368,8 +376,10 @@ describe("student profile data loading", () => {
     expect(await screen.findByRole("heading", { name: "Ada Lovelace", level: 3 })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Goals" })).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Mentoring notes" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Admin reviews" })).not.toBeInTheDocument()
     expect(listMentorStudentNotes).not.toHaveBeenCalled()
     expect(listMentorStudentGoals).not.toHaveBeenCalled()
     expect(listMentors).not.toHaveBeenCalled()
+    expect(listAdminStudentReviews).not.toHaveBeenCalled()
   })
 })

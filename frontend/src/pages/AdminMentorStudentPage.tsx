@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 
+import { AdminStudentReviews } from "@/components/admin/AdminStudentReviews"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
@@ -13,6 +14,7 @@ import { MentorOrganizationActivity } from "@/components/mentors/MentorOrganizat
 import { MentorPullRequestList } from "@/components/mentors/MentorPullRequestList"
 import { MentorStudentOverview } from "@/components/mentors/MentorStudentOverview"
 import { Button } from "@/components/ui/button"
+import { useAuth } from "@/hooks/auth-context"
 import { useAsync } from "@/hooks/useAsync"
 import {
   ADDITIONAL_STUDENT_SCOPE,
@@ -22,6 +24,7 @@ import {
   sortAdminMentorStudentWorkspaces,
 } from "@/lib/admin-mentor-student-activity"
 import { formatZonedDateTime, lastHeldMentorMeeting } from "@/lib/meeting-calendar"
+import { listAdminStudentReviews } from "@/services/admin-student-reviews"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import { loadAdminMentorStudentActivity } from "@/services/mentor-organization-workspace"
@@ -29,6 +32,7 @@ import { getMentor, mentorStudentDisplayName } from "@/services/mentors"
 
 export function AdminMentorStudentPage() {
   const { mentorId, studentId } = useParams()
+  const { user } = useAuth()
   const [scope, setScope] = useState(ALL_ORG_ACTIVITY)
   const state = useAsync(async () => {
     if (!mentorId || !studentId) {
@@ -44,9 +48,13 @@ export function AdminMentorStudentPage() {
     const additionalWorkspace = await loadAdditionalMentorStudentWorkspace(mentor.id, studentId, {
       includeInactive: true,
     })
-    const meetings = await listMentorStudentMeetings(mentor.id, studentId)
+    const [meetings, adminReviews] = await Promise.all([
+      listMentorStudentMeetings(mentor.id, studentId),
+      listAdminStudentReviews({ studentId }),
+    ])
     return {
       mentor,
+      adminReviews,
       workspaces:
         organizationWorkspaces.length > 0
           ? organizationWorkspaces
@@ -178,6 +186,13 @@ export function AdminMentorStudentPage() {
           lastMeetOn={lastMeetOn}
         />
       </section>
+      <AdminStudentReviews
+        reviews={state.data.adminReviews}
+        studentId={workspace.student.id}
+        currentUserId={user?.id}
+        canEdit
+        onChanged={state.reload}
+      />
       <MentorGoalsSection
         goals={workspace.goals}
         mentorId={mentor.id}

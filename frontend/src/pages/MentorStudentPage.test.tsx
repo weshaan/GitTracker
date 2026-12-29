@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MentorStudentPage } from "@/pages/MentorStudentPage"
+import { listAdminStudentReviews } from "@/services/admin-student-reviews"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import {
@@ -36,6 +37,10 @@ vi.mock("@/services/mentor-additional-students", () => ({
 
 vi.mock("@/services/mentor-meetings", () => ({
   listMentorStudentMeetings: vi.fn(),
+}))
+
+vi.mock("@/services/admin-student-reviews", () => ({
+  listAdminStudentReviews: vi.fn(),
 }))
 
 function mentorAuth(): AuthContextValue {
@@ -97,6 +102,7 @@ describe("MentorStudentPage", () => {
     vi.mocked(loadAdminMentorStudentActivity).mockResolvedValue([])
     vi.mocked(loadAdditionalMentorStudentWorkspace).mockResolvedValue(null)
     vi.mocked(listMentorStudentMeetings).mockResolvedValue([])
+    vi.mocked(listAdminStudentReviews).mockResolvedValue([])
     HTMLElement.prototype.hasPointerCapture = () => false
     HTMLElement.prototype.setPointerCapture = () => {}
     HTMLElement.prototype.releasePointerCapture = () => {}

@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { NOTE_TYPE_OPTIONS } from "@/lib/mentor-mentoring"
-import type { MentorNoteType, MentorStudentNote } from "@/types/database"
+import type { MentorNoteType } from "@/types/database"
 
 export type MentorNoteFormValues = {
   noteType: MentorNoteType
@@ -22,7 +22,14 @@ export type MentorNoteFormValues = {
   content: string
 }
 
-function initialValues(note?: MentorStudentNote | null): MentorNoteFormValues {
+export type MentorNoteFormSource = {
+  id?: string
+  note_type: MentorNoteType
+  title: string | null
+  content: string
+}
+
+function initialValues(note?: MentorNoteFormSource | null): MentorNoteFormValues {
   return {
     noteType: note?.note_type ?? "general",
     title: note?.title ?? "",
@@ -37,13 +44,19 @@ export function MentorNoteFormDialog({
   error,
   onOpenChange,
   onSubmit,
+  addTitle = "Add remark",
+  editTitle = "Edit remark",
+  saveLabel = "Save note",
 }: {
   open: boolean
-  note?: MentorStudentNote | null
+  note?: MentorNoteFormSource | null
   submitting: boolean
   error: string | null
   onOpenChange: (open: boolean) => void
   onSubmit: (values: MentorNoteFormValues) => Promise<void>
+  addTitle?: string
+  editTitle?: string
+  saveLabel?: string
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -56,6 +69,9 @@ export function MentorNoteFormDialog({
             error={error}
             onOpenChange={onOpenChange}
             onSubmit={onSubmit}
+            addTitle={addTitle}
+            editTitle={editTitle}
+            saveLabel={saveLabel}
           />
         ) : null}
       </DialogContent>
@@ -69,12 +85,18 @@ function MentorNoteFormFields({
   error,
   onOpenChange,
   onSubmit,
+  addTitle,
+  editTitle,
+  saveLabel,
 }: {
-  note?: MentorStudentNote | null
+  note?: MentorNoteFormSource | null
   submitting: boolean
   error: string | null
   onOpenChange: (open: boolean) => void
   onSubmit: (values: MentorNoteFormValues) => Promise<void>
+  addTitle: string
+  editTitle: string
+  saveLabel: string
 }) {
   const [values, setValues] = useState<MentorNoteFormValues>(() => initialValues(note))
   const isMeeting = values.noteType === "meeting"
@@ -87,7 +109,7 @@ function MentorNoteFormFields({
   return (
     <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
       <DialogHeader>
-        <DialogTitle>{note ? "Edit mentoring note" : "Add mentoring note"}</DialogTitle>
+        <DialogTitle>{note ? editTitle : addTitle}</DialogTitle>
         <DialogDescription>
           {isMeeting
             ? "Record the meeting title, discussion points, decisions, and follow-up actions. The saved time is the note timestamp."
@@ -146,7 +168,7 @@ function MentorNoteFormFields({
           Cancel
         </Button>
         <Button type="submit" disabled={submitting || values.content.trim().length === 0}>
-          {submitting ? "Saving..." : note ? "Save note" : "Add note"}
+          {submitting ? "Saving..." : note ? saveLabel : addTitle}
         </Button>
       </DialogFooter>
     </form>

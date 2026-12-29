@@ -106,7 +106,7 @@ describe("MentorMentoringHistory", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Add remark" }))
     await userEvent.type(screen.getByLabelText("Note"), "Follow up on the first pull request.")
-    await userEvent.click(screen.getByRole("button", { name: "Add note" }))
+    await userEvent.click(screen.getByRole("button", { name: "Add remark" }))
 
     expect(createMentorStudentNote).toHaveBeenCalledWith({
       mentorId: "mentor-1",

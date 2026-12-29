@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { PaginationBar } from "@/components/layout/PaginationBar"
+import { AdminStudentReviews } from "@/components/admin/AdminStudentReviews"
 import { MentorGoalsSection } from "@/components/mentors/MentorGoalsSection"
 import { MentorMentoringHistory } from "@/components/mentors/MentorMentoringHistory"
 import { StudentOrganizationSummary } from "@/components/students/StudentOrganizationSummary"
@@ -45,6 +46,7 @@ import {
   studentReportCsv,
 } from "@/lib/reports"
 import { studentDisplayName, unwrapSyncState } from "@/lib/students"
+import { listAdminStudentReviews } from "@/services/admin-student-reviews"
 import { listGsocOrganizations } from "@/services/gsoc-organizations"
 import { listMentorStudentGoals, listMentorStudentNotes } from "@/services/mentor-mentoring"
 import { listMentors } from "@/services/mentors"
@@ -94,7 +96,7 @@ export function StudentProfilePage({
   const { studentId } = useParams()
   const { filters } = useFilters()
   const { gsocMode } = useGsocMode()
-  const { mentor } = useAuth()
+  const { mentor, user } = useAuth()
   const [prFilter, setPrFilter] = useState<"all" | "open" | "merged" | "closed">("all")
   const [prPage, setPrPage] = useState(1)
   const [issuePage, setIssuePage] = useState(1)
@@ -132,6 +134,7 @@ export function StudentProfilePage({
       mentoringNotes,
       mentoringGoals,
       mentors,
+      adminReviews,
     ] = await Promise.all([
       listCohorts(),
       listStudents(),
@@ -187,6 +190,7 @@ export function StudentProfilePage({
       readOnly ? Promise.resolve([]) : listMentorStudentNotes({ studentId: student.id }),
       readOnly ? Promise.resolve([]) : listMentorStudentGoals({ studentId: student.id }),
       readOnly ? Promise.resolve([]) : listMentors(),
+      readOnly ? Promise.resolve([]) : listAdminStudentReviews({ studentId: student.id }),
     ])
 
     const rules = classification
@@ -218,6 +222,7 @@ export function StudentProfilePage({
       mentoringNotes,
       mentoringGoals,
       mentorNames: Object.fromEntries(mentors.map((item) => [item.id, item.full_name])),
+      adminReviews,
     }
   }, `${studentId}-${readOnly}-${mentor?.id ?? ""}-${gsocMode}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
 
@@ -368,6 +373,13 @@ export function StudentProfilePage({
             canEdit={false}
             authorNames={state.data.mentorNames}
             emptyDescription="This student has no goals from mentors yet."
+          />
+          <AdminStudentReviews
+            reviews={state.data.adminReviews}
+            studentId={student.id}
+            currentUserId={user?.id}
+            canEdit
+            onChanged={state.reload}
           />
           <MentorMentoringHistory
             notes={state.data.mentoringNotes}

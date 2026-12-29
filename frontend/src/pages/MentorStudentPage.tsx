@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
 
+import { AdminStudentReviews } from "@/components/admin/AdminStudentReviews"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ErrorState } from "@/components/layout/ErrorState"
 import { LoadingBlock } from "@/components/layout/LoadingBlock"
@@ -24,6 +25,7 @@ import {
   type AdminMentorStudentWorkspace,
 } from "@/lib/admin-mentor-student-activity"
 import { formatZonedDateTime, lastHeldMentorMeeting } from "@/lib/meeting-calendar"
+import { listAdminStudentReviews } from "@/services/admin-student-reviews"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import {
@@ -69,24 +71,32 @@ export function MentorStudentPage() {
       const workspace = asAdminWorkspace(
         await loadMentorOrganizationStudentWorkspace(studentId, mentor.id, organizationId),
       )
-      const meetings = await listMentorStudentMeetings(mentor.id, studentId)
+      const [meetings, adminReviews] = await Promise.all([
+        listMentorStudentMeetings(mentor.id, studentId),
+        listAdminStudentReviews({ studentId }),
+      ])
       return {
         workspaces: workspace ? [workspace] : [],
         additionalWorkspace: null,
         scoped: true,
         meetings,
+        adminReviews,
       }
     }
     const workspaces = sortAdminMentorStudentWorkspaces(
       await loadAdminMentorStudentActivity(mentor.id, studentId),
     )
     const additionalWorkspace = await loadAdditionalMentorStudentWorkspace(mentor.id, studentId)
-    const meetings = await listMentorStudentMeetings(mentor.id, studentId)
+    const [meetings, adminReviews] = await Promise.all([
+      listMentorStudentMeetings(mentor.id, studentId),
+      listAdminStudentReviews({ studentId }),
+    ])
     return {
       workspaces: workspaces.length > 0 ? workspaces : additionalWorkspace ? [additionalWorkspace] : [],
       additionalWorkspace,
       scoped: false,
       meetings,
+      adminReviews,
     }
   }, `${studentId ?? "mentor-student"}:${organizationId ?? "all"}:${mentor?.id ?? "none"}`)
 
@@ -249,6 +259,11 @@ export function MentorStudentPage() {
           lastMeetOn={lastMeetOn}
         />
       </section>
+      <AdminStudentReviews
+        reviews={state.data?.adminReviews ?? []}
+        studentId={workspace.student.id}
+        emptyDescription="No administrator reviews for this student yet."
+      />
       {fromMyStudents ? (
         <>
           <MentorGoalsSection
