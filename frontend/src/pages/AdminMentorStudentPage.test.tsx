@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AdminMentorStudentPage } from "@/pages/AdminMentorStudentPage"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
 import { listAdminStudentReviews } from "@/services/admin-student-reviews"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import { loadAdminMentorStudentActivity } from "@/services/mentor-organization-workspace"
 import { getMentor } from "@/services/mentors"
@@ -41,6 +42,10 @@ vi.mock("@/services/admin-student-reviews", () => ({
   listAdminStudentReviews: vi.fn(),
 }))
 
+vi.mock("@/services/mentor-note-admin-comments", () => ({
+  listMentorNoteAdminComments: vi.fn(),
+}))
+
 vi.mock("@/hooks/auth-context", () => ({
   useAuth: () => ({
     user: { id: "admin-user-1" },
@@ -67,9 +72,9 @@ function pullRequest(overrides: Partial<PullRequest> & Pick<PullRequest, "id" | 
   }
 }
 
-function renderPage() {
+function renderPage(path = "/mentors/mentor-1/students/student-1") {
   return render(
-    <MemoryRouter initialEntries={["/mentors/mentor-1/students/student-1"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/mentors/:mentorId/students/:studentId" element={<AdminMentorStudentPage />} />
       </Routes>
@@ -95,6 +100,7 @@ describe("AdminMentorStudentPage", () => {
     vi.mocked(loadAdditionalMentorStudentWorkspace).mockResolvedValue(null)
     vi.mocked(listMentorStudentMeetings).mockResolvedValue([])
     vi.mocked(listAdminStudentReviews).mockResolvedValue([])
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([])
   })
 
   it("shows a missing student state when the mentor has no current activity with that student", async () => {
@@ -200,6 +206,22 @@ describe("AdminMentorStudentPage", () => {
         },
       },
     ])
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([
+      {
+        id: "comment-1",
+        note_id: null,
+        goal_id: "goal-1",
+        mentor_id: "mentor-1",
+        student_id: "student-1",
+        content: "test admin comment on mentor remark",
+        author_name: "Administrator",
+        created_by: "admin-1",
+        created_at: "2026-12-31T10:41:34.000Z",
+        updated_at: "2026-12-31T10:41:34.000Z",
+        acknowledged_at: null,
+        acknowledged_by: null,
+      },
+    ])
     vi.mocked(listMentorStudentMeetings).mockResolvedValue([
       {
         id: "meeting-1",
@@ -231,6 +253,17 @@ describe("AdminMentorStudentPage", () => {
     expect(screen.queryByRole("button", { name: "All org activity" })).not.toBeInTheDocument()
     expect(screen.getByText("Opened first pull request")).toBeInTheDocument()
     expect(screen.getByText("Open a second pull request")).toBeInTheDocument()
+    expect(screen.queryByText("test admin comment on mentor remark")).not.toBeInTheDocument()
+    const goalCard = screen.getByText("Open a second pull request").closest("[data-slot=card]")
+    expect(goalCard).not.toBeNull()
+    expect(within(goalCard as HTMLElement).getByRole("img", { name: "Has administrator comments" })).toBeInTheDocument()
+    await userEvent.click(
+      within(goalCard as HTMLElement).getByRole("button", { name: "View details and administrator comments" }),
+    )
+    const goalDialog = screen.getByRole("dialog")
+    expect(within(goalDialog).getByText("Administrator comments")).toBeInTheDocument()
+    expect(within(goalDialog).getByText("test admin comment on mentor remark")).toBeInTheDocument()
+    await userEvent.click(within(goalDialog).getByRole("button", { name: "Close" }))
     const goals = screen.getByRole("heading", { name: "Goals" })
     const history = screen.getByRole("heading", { name: "Mentoring History" })
     const organizations = screen.getByRole("heading", { name: "Organizations and repositories" })
@@ -522,5 +555,76 @@ describe("AdminMentorStudentPage", () => {
     expect(screen.getByRole("link", { name: "FOSSASIA change" })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "NumFOCUS change" })).not.toBeInTheDocument()
     expect(screen.getByText("Counts from this mentor's notes, goals, and pull request reviews in FOSSASIA.")).toBeInTheDocument()
+  })
+
+  it("shows a deleted-note notice when a notification opens a missing note", async () => {
+    vi.mocked(loadAdminMentorStudentActivity).mockResolvedValue([
+      {
+        student: {
+          id: "student-1",
+          full_name: "Ada Lovelace",
+          github_username: "adalovelace",
+          github_name: null,
+          profile_url: "https://github.com/adalovelace",
+          avatar_url: null,
+          is_active: true,
+          cohort_id: "cohort-1",
+          enrolled_at: "2026-01-15T00:00:00.000Z",
+          cohorts: { id: "cohort-1", name: "Alpha" },
+          assigned_at: "2026-12-22T00:00:00.000Z",
+        },
+        organizationId: "org-1",
+        organizationName: "NumFOCUS",
+        stats: {
+          totalPullRequests: 0,
+          openPullRequests: 0,
+          mergedPullRequests: 0,
+          closedPullRequests: 0,
+          totalIssues: 0,
+          openIssues: 0,
+          closedIssues: 0,
+          totalCommits: 0,
+          organizationCount: 1,
+          lastActivityAt: null,
+        },
+        organizations: [],
+        pullRequests: [],
+        issues: [],
+        commits: [],
+        recentActivity: [],
+        notes: [
+          {
+            id: "note-1",
+            mentor_id: "mentor-1",
+            student_id: "student-1",
+            organization_id: "org-1",
+            note_type: "progress",
+            title: "Opened first pull request",
+            content: "Ada opened a documentation pull request.",
+            created_by: "user-1",
+            created_at: "2026-12-20T10:00:00.000Z",
+            updated_at: "2026-12-20T10:00:00.000Z",
+          },
+        ],
+        goals: [],
+        mentoringSummary: {
+          totalGoals: 0,
+          completedGoals: 0,
+          pendingGoals: 0,
+          overdueGoals: 0,
+          reviewedPullRequests: 0,
+          totalNotes: 1,
+          lastMentoringUpdate: "2026-12-20T10:00:00.000Z",
+        },
+      },
+    ])
+
+    renderPage("/mentors/mentor-1/students/student-1?openNote=deleted-note")
+
+    expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument()
+    const overlay = screen.getByRole("alert")
+    expect(overlay).toHaveTextContent("Note has been deleted.")
+    expect(overlay).toHaveClass("fixed", "bottom-4", "left-4")
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 })

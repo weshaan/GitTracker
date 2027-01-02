@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -57,8 +58,14 @@ vi.mock("@/services/mentor-mentoring", () => ({
 vi.mock("@/services/mentors", () => ({
   listMentors: vi.fn(),
 }))
+vi.mock("@/services/admins", () => ({
+  listAdmins: vi.fn(),
+}))
 vi.mock("@/services/admin-student-reviews", () => ({
   listAdminStudentReviews: vi.fn(),
+}))
+vi.mock("@/services/mentor-note-admin-comments", () => ({
+  listMentorNoteAdminComments: vi.fn(),
 }))
 
 import { listCohorts } from "@/services/cohorts"
@@ -76,7 +83,9 @@ import { listRepositories } from "@/services/repositories"
 import { listSnapshots } from "@/services/snapshots"
 import { listGsocOrganizations } from "@/services/gsoc-organizations"
 import { listMentorStudentGoals, listMentorStudentNotes } from "@/services/mentor-mentoring"
+import { listAdmins } from "@/services/admins"
 import { listAdminStudentReviews } from "@/services/admin-student-reviews"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import { listMentors } from "@/services/mentors"
 import { listMentorOrganizationStudents, listStudentOrganizationActivity } from "@/services/organizations"
 import { getStudent, listStudents } from "@/services/students"
@@ -106,7 +115,9 @@ describe("student profile data loading", () => {
     vi.mocked(listMentorStudentNotes).mockResolvedValue([])
     vi.mocked(listMentorStudentGoals).mockResolvedValue([])
     vi.mocked(listMentors).mockResolvedValue([])
+    vi.mocked(listAdmins).mockResolvedValue([])
     vi.mocked(listAdminStudentReviews).mockResolvedValue([])
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([])
   })
 
   it("shows a not-found state when the student does not exist", async () => {
@@ -281,6 +292,22 @@ describe("student profile data loading", () => {
         updated_at: "2026-12-20T10:00:00.000Z",
       },
     ])
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([
+      {
+        id: "comment-1",
+        note_id: null,
+        goal_id: "goal-1",
+        mentor_id: "mentor-1",
+        student_id: "s1",
+        content: "test admin comment on mentor remark",
+        author_name: "Administrator",
+        created_by: "admin-user-1",
+        created_at: "2026-12-31T10:41:34.000Z",
+        updated_at: "2026-12-31T10:41:34.000Z",
+        acknowledged_at: null,
+        acknowledged_by: null,
+      },
+    ])
     vi.mocked(listMentorStudentNotes).mockResolvedValue([
       {
         id: "note-1",
@@ -321,11 +348,26 @@ describe("student profile data loading", () => {
     )
 
     expect(await screen.findByText("Open a second pull request")).toBeInTheDocument()
+    expect(screen.queryByText("test admin comment on mentor remark")).not.toBeInTheDocument()
+    const goalCard = screen.getByText("Open a second pull request").closest("[data-slot=card]")
+    expect(goalCard).not.toBeNull()
+    expect(within(goalCard as HTMLElement).getByRole("img", { name: "Has administrator comments" })).toBeInTheDocument()
+    const otherGoalCard = screen.getByText("Write a weekly update").closest("[data-slot=card]")
+    expect(otherGoalCard).not.toBeNull()
+    expect(
+      within(otherGoalCard as HTMLElement).queryByRole("img", { name: "Has administrator comments" }),
+    ).not.toBeInTheDocument()
+    await userEvent.click(
+      within(goalCard as HTMLElement).getByRole("button", { name: "View details and administrator comments" }),
+    )
+    const goalDialog = screen.getByRole("dialog")
+    expect(within(goalDialog).getByText("Administrator comments")).toBeInTheDocument()
+    expect(within(goalDialog).getByText("test admin comment on mentor remark")).toBeInTheDocument()
+    await userEvent.click(within(goalDialog).getByRole("button", { name: "Close" }))
     expect(screen.getByText("Write a weekly update")).toBeInTheDocument()
     expect(screen.getByText("Weekly check-in")).toBeInTheDocument()
     expect(screen.getByText("First observation")).toBeInTheDocument()
-    expect(screen.getAllByText("Given by: Priya Shah").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Given by: Eshaan Walia").length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Given by:/)).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Add goal" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Add remark" })).not.toBeInTheDocument()
     const notes = screen.getByRole("heading", { name: "Mentoring notes" })
@@ -376,10 +418,11 @@ describe("student profile data loading", () => {
     expect(await screen.findByRole("heading", { name: "Ada Lovelace", level: 3 })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Goals" })).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Mentoring notes" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("heading", { name: "Admin reviews" })).not.toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Admin reviews" })).toBeInTheDocument()
     expect(listMentorStudentNotes).not.toHaveBeenCalled()
     expect(listMentorStudentGoals).not.toHaveBeenCalled()
     expect(listMentors).not.toHaveBeenCalled()
-    expect(listAdminStudentReviews).not.toHaveBeenCalled()
+    expect(listAdmins).not.toHaveBeenCalled()
+    expect(listAdminStudentReviews).toHaveBeenCalledWith({ studentId: "s1" })
   })
 })

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -7,6 +7,7 @@ import { MentorDetailPage } from "@/pages/MentorDetailPage"
 import { loadMentorAdditionalStudentRows } from "@/services/mentor-additional-students"
 import { listMentorMeetings } from "@/services/mentor-meetings"
 import { listMentorStudentGoals, listMentorStudentNotes } from "@/services/mentor-mentoring"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import { loadAdminMentorOrganizationMonitoring } from "@/services/mentor-organization-workspace"
 import { getMentor } from "@/services/mentors"
 import { listOrganizationDirectory, listStudentsByIds } from "@/services/organizations"
@@ -53,6 +54,10 @@ vi.mock("@/services/mentor-mentoring", () => ({
   listMentorStudentGoals: vi.fn(),
 }))
 
+vi.mock("@/services/mentor-note-admin-comments", () => ({
+  listMentorNoteAdminComments: vi.fn(),
+}))
+
 function renderPage(path = "/mentors/mentor-1") {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -83,6 +88,7 @@ describe("MentorDetailPage", () => {
     vi.mocked(loadMentorAdditionalStudentRows).mockResolvedValue([])
     vi.mocked(listMentorStudentNotes).mockResolvedValue([])
     vi.mocked(listMentorStudentGoals).mockResolvedValue([])
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([])
     vi.mocked(listStudentsByIds).mockResolvedValue([])
     vi.mocked(loadAdminMentorOrganizationMonitoring).mockResolvedValue({
       assignedOrganizationCount: 1,
@@ -284,6 +290,22 @@ describe("MentorDetailPage", () => {
         updated_at: "2026-12-21T10:00:00.000Z",
       },
     ])
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([
+      {
+        id: "comment-1",
+        note_id: null,
+        goal_id: "goal-1",
+        mentor_id: "mentor-1",
+        student_id: "student-1",
+        content: "test admin comment on mentor remark",
+        author_name: "Administrator",
+        created_by: "admin-1",
+        created_at: "2026-12-31T10:41:34.000Z",
+        updated_at: "2026-12-31T10:41:34.000Z",
+        acknowledged_at: null,
+        acknowledged_by: null,
+      },
+    ])
 
     renderPage("/mentors/mentor-1?tab=notes")
 
@@ -292,6 +314,14 @@ describe("MentorDetailPage", () => {
     expect(screen.queryByText("Open a second pull request")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: /Ada Lovelace/ }))
     expect(screen.getByText("Open a second pull request")).toBeInTheDocument()
+    expect(screen.queryByText("test admin comment on mentor remark")).not.toBeInTheDocument()
+    const goalCard = screen.getByText("Open a second pull request").closest("[data-slot=card]")
+    expect(goalCard).not.toBeNull()
+    await user.click(
+      within(goalCard as HTMLElement).getByRole("button", { name: "View details and administrator comments" }),
+    )
+    expect(screen.getByRole("dialog")).toHaveTextContent("test admin comment on mentor remark")
+    await user.click(screen.getByRole("button", { name: "Close" }))
     expect(screen.getByText("Latest check-in")).toBeInTheDocument()
     expect(screen.getByText("Ada opened a follow-up pull request.")).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Goals" })).toBeInTheDocument()

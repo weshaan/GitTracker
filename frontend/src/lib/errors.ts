@@ -25,6 +25,14 @@ export function queryErrorMessage(error: unknown, fallback = "The database query
   }
 
   if (
+    normalized.includes("statement timeout") ||
+    normalized.includes("canceling statement") ||
+    normalized.includes("query timeout")
+  ) {
+    return "The database query took too long. Try again."
+  }
+
+  if (
     normalized.includes("failed to fetch") ||
     normalized.includes("network") ||
     normalized.includes("fetch") ||

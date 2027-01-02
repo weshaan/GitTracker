@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MentorStudentPage } from "@/pages/MentorStudentPage"
 import { listAdminStudentReviews } from "@/services/admin-student-reviews"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import {
@@ -41,6 +42,10 @@ vi.mock("@/services/mentor-meetings", () => ({
 
 vi.mock("@/services/admin-student-reviews", () => ({
   listAdminStudentReviews: vi.fn(),
+}))
+
+vi.mock("@/services/mentor-note-admin-comments", () => ({
+  listMentorNoteAdminComments: vi.fn(),
 }))
 
 function mentorAuth(): AuthContextValue {
@@ -103,6 +108,7 @@ describe("MentorStudentPage", () => {
     vi.mocked(loadAdditionalMentorStudentWorkspace).mockResolvedValue(null)
     vi.mocked(listMentorStudentMeetings).mockResolvedValue([])
     vi.mocked(listAdminStudentReviews).mockResolvedValue([])
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([])
     HTMLElement.prototype.hasPointerCapture = () => false
     HTMLElement.prototype.setPointerCapture = () => {}
     HTMLElement.prototype.releasePointerCapture = () => {}
@@ -122,6 +128,22 @@ describe("MentorStudentPage", () => {
   })
 
   it("shows assigned student details, GitHub links, and pull request filters", async () => {
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([
+      {
+        id: "comment-1",
+        note_id: "note-1",
+        goal_id: null,
+        mentor_id: "mentor-1",
+        student_id: "student-1",
+        content: "Please add more detail.",
+        author_name: "Administrator",
+        created_by: "admin-1",
+        created_at: "2026-12-30T11:00:00.000Z",
+        updated_at: "2026-12-30T11:00:00.000Z",
+        acknowledged_at: null,
+        acknowledged_by: null,
+      },
+    ])
     vi.mocked(loadMentorOrganizationStudentWorkspace).mockResolvedValue({
       student: {
         id: "student-1",
@@ -255,7 +277,13 @@ describe("MentorStudentPage", () => {
     renderPage()
 
     expect(await screen.findByRole("heading", { name: "Ada Lovelace" })).toBeInTheDocument()
-    expect(screen.getByText(/· Priya Shah/)).toBeInTheDocument()
+    expect(screen.queryByText("Administrator feedback waiting")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(
+        "You have 1 comment from an administrator on your mentoring notes. Open Mentoring History and click the check mark when you have addressed it.",
+      ),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/· Priya Shah/)).not.toBeInTheDocument()
     expect(screen.queryByText("Assigned mentor")).not.toBeInTheDocument()
     expect(screen.queryByText(/GitHub profile:/)).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "@adalovelace" })).toHaveAttribute(
@@ -289,13 +317,22 @@ describe("MentorStudentPage", () => {
     expect(screen.getByRole("button", { name: "Mark #11 as reviewed" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Goals" })).toBeInTheDocument()
     expect(screen.getByText("Open a second pull request")).toBeInTheDocument()
-    expect(screen.getByText("Overdue")).toBeInTheDocument()
+    expect(screen.queryByText("Overdue")).not.toBeInTheDocument()
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "View details and administrator comments" })[0]!,
+    )
+    const goalDialog = screen.getByRole("dialog")
+    await userEvent.click(within(goalDialog).getByRole("button", { name: "Details" }))
+    expect(within(goalDialog).getByText("Overdue")).toBeInTheDocument()
+    await userEvent.click(within(goalDialog).getByRole("button", { name: "Close" }))
     expect(screen.getByRole("heading", { name: "Mentoring History" })).toBeInTheDocument()
     expect(screen.getByText("Opened first pull request")).toBeInTheDocument()
     expect(screen.getByText("Mentoring notes")).toBeInTheDocument()
-    const organizations = screen.getByRole("heading", { name: "Organizations and repositories" })
     const goals = screen.getByRole("heading", { name: "Goals" })
-    expect(organizations.compareDocumentPosition(goals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const history = screen.getByRole("heading", { name: "Mentoring History" })
+    const organizations = screen.getByRole("heading", { name: "Organizations and repositories" })
+    expect(goals.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(history.compareDocumentPosition(organizations) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("shows empty states when an assigned student has no stored activity", async () => {
@@ -620,5 +657,189 @@ describe("MentorStudentPage", () => {
       "href",
       "/mentor/calendar?student=student-2&organization=none",
     )
+  })
+
+  it("hides a deleted administrator comment without a page reload", async () => {
+    const comment = {
+      id: "comment-1",
+      note_id: "note-1",
+      goal_id: null,
+      mentor_id: "mentor-1",
+      student_id: "student-1",
+      content: "Please add more detail.",
+      author_name: "Administrator",
+      created_by: "admin-1",
+      created_at: "2026-12-30T11:00:00.000Z",
+      updated_at: "2026-12-30T11:00:00.000Z",
+      acknowledged_at: null,
+      acknowledged_by: null,
+    }
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([comment])
+    vi.mocked(loadMentorOrganizationStudentWorkspace).mockResolvedValue({
+      student: {
+        id: "student-1",
+        full_name: "Ada Lovelace",
+        github_username: "adalovelace",
+        github_name: null,
+        profile_url: "https://github.com/adalovelace",
+        avatar_url: null,
+        is_active: true,
+        cohort_id: "cohort-1",
+        enrolled_at: "2026-01-15T00:00:00.000Z",
+        cohorts: { id: "cohort-1", name: "Alpha" },
+        assigned_at: "2026-12-22T00:00:00.000Z",
+      },
+      organizationId: "org-1",
+      organizationName: "NumFOCUS",
+      stats: {
+        totalPullRequests: 0,
+        openPullRequests: 0,
+        mergedPullRequests: 0,
+        closedPullRequests: 0,
+        totalIssues: 0,
+        openIssues: 0,
+        closedIssues: 0,
+        totalCommits: 0,
+        organizationCount: 0,
+        lastActivityAt: null,
+      },
+      organizations: [],
+      pullRequests: [],
+      issues: [],
+      commits: [],
+      recentActivity: [],
+      notes: [
+        {
+          id: "note-1",
+          mentor_id: "mentor-1",
+          student_id: "student-1",
+          organization_id: "org-1",
+          note_type: "progress",
+          title: "Opened first pull request",
+          content: "Ada opened a documentation pull request.",
+          created_by: "user-1",
+          created_at: "2026-12-20T10:00:00.000Z",
+          updated_at: "2026-12-20T10:00:00.000Z",
+        },
+      ],
+      goals: [],
+      mentoringSummary: {
+        totalGoals: 0,
+        completedGoals: 0,
+        pendingGoals: 0,
+        overdueGoals: 0,
+        reviewedPullRequests: 0,
+        totalNotes: 1,
+        lastMentoringUpdate: "2026-12-20T10:00:00.000Z",
+      },
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole("img", { name: "Has administrator comments" })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "View details and administrator comments" }))
+    expect(await screen.findByText("Please add more detail.")).toBeInTheDocument()
+
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([])
+    document.dispatchEvent(new Event("visibilitychange"))
+
+    await waitFor(() => {
+      expect(screen.queryByText("Please add more detail.")).not.toBeInTheDocument()
+    })
+    await userEvent.click(screen.getByRole("button", { name: "Close" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("img", { name: "Has administrator comments" })).not.toBeInTheDocument()
+    })
+  })
+
+  it("does not start a second comment poll when the info dialog is open", async () => {
+    const comment = {
+      id: "comment-1",
+      note_id: "note-1",
+      goal_id: null,
+      mentor_id: "mentor-1",
+      student_id: "student-1",
+      content: "Please add more detail.",
+      author_name: "Administrator",
+      created_by: "admin-1",
+      created_at: "2026-12-30T11:00:00.000Z",
+      updated_at: "2026-12-30T11:00:00.000Z",
+      acknowledged_at: null,
+      acknowledged_by: null,
+    }
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([comment])
+    vi.mocked(loadMentorOrganizationStudentWorkspace).mockResolvedValue({
+      student: {
+        id: "student-1",
+        full_name: "Ada Lovelace",
+        github_username: "adalovelace",
+        github_name: null,
+        profile_url: "https://github.com/adalovelace",
+        avatar_url: null,
+        is_active: true,
+        cohort_id: "cohort-1",
+        enrolled_at: "2026-01-15T00:00:00.000Z",
+        cohorts: { id: "cohort-1", name: "Alpha" },
+        assigned_at: "2026-12-22T00:00:00.000Z",
+      },
+      organizationId: "org-1",
+      organizationName: "NumFOCUS",
+      stats: {
+        totalPullRequests: 0,
+        openPullRequests: 0,
+        mergedPullRequests: 0,
+        closedPullRequests: 0,
+        totalIssues: 0,
+        openIssues: 0,
+        closedIssues: 0,
+        totalCommits: 0,
+        organizationCount: 0,
+        lastActivityAt: null,
+      },
+      organizations: [],
+      pullRequests: [],
+      issues: [],
+      commits: [],
+      recentActivity: [],
+      notes: [
+        {
+          id: "note-1",
+          mentor_id: "mentor-1",
+          student_id: "student-1",
+          organization_id: "org-1",
+          note_type: "progress",
+          title: "Opened first pull request",
+          content: "Ada opened a documentation pull request.",
+          created_by: "user-1",
+          created_at: "2026-12-20T10:00:00.000Z",
+          updated_at: "2026-12-20T10:00:00.000Z",
+        },
+      ],
+      goals: [],
+      mentoringSummary: {
+        totalGoals: 0,
+        completedGoals: 0,
+        pendingGoals: 0,
+        overdueGoals: 0,
+        reviewedPullRequests: 0,
+        totalNotes: 1,
+        lastMentoringUpdate: "2026-12-20T10:00:00.000Z",
+      },
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole("img", { name: "Has administrator comments" })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(vi.mocked(listMentorNoteAdminComments).mock.calls.length).toBeGreaterThanOrEqual(2)
+    })
+    const callsBeforeOpen = vi.mocked(listMentorNoteAdminComments).mock.calls.length
+    await userEvent.click(screen.getByRole("button", { name: "View details and administrator comments" }))
+    expect(await screen.findByText("Please add more detail.")).toBeInTheDocument()
+    expect(vi.mocked(listMentorNoteAdminComments).mock.calls.length).toBe(callsBeforeOpen)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(vi.mocked(listMentorNoteAdminComments).mock.calls.length).toBe(callsBeforeOpen + 1)
+    })
   })
 })

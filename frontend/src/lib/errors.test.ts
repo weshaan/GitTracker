@@ -18,4 +18,10 @@ describe("queryErrorMessage", () => {
   it("keeps ordinary query errors", () => {
     expect(queryErrorMessage({ message: "permission denied" })).toBe("permission denied")
   })
+
+  it("maps statement timeouts separately from connection failures", () => {
+    expect(queryErrorMessage({ message: "canceling statement due to statement timeout" })).toBe(
+      "The database query took too long. Try again.",
+    )
+  })
 })

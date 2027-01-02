@@ -1,0 +1,62 @@
+rank,repository,owner,repo_name,html_url,gsoc_organization,mapping_status,contributing_students,total_prs,merged_prs,open_prs,closed_prs,issues_opened,commits,reviews_given,activity_score,last_pull_request_at
+1,openMF/web-app,openMF,web-app,https://github.com/openMF/web-app,The Mifos Initiative,verified_owner,4,77,69,8,0,0,69,24,377,2026-12-30 00:57:03+00
+2,rapid7/metasploit-framework,rapid7,metasploit-framework,https://github.com/rapid7/metasploit-framework,Metasploit,verified_owner,9,56,24,28,4,5,50,24,207,2026-12-29 18:40:21+00
+3,metabrainz/picard,metabrainz,picard,https://github.com/metabrainz/picard,MetaBrainz Foundation Inc,verified_owner,4,17,12,4,1,0,4,99,156,2026-12-30 00:43:02+00
+4,Submitty/Submitty,Submitty,Submitty,https://github.com/Submitty/Submitty,Submitty,verified_owner,7,22,1,12,9,7,1,56,89,2026-12-29 19:07:32+00
+5,fossasia/visdom,fossasia,visdom,https://github.com/fossasia/visdom,FOSSASIA,verified_owner,6,19,11,8,0,15,11,5,83,2026-12-30 00:06:07+00
+6,c2siorg/imagelab,c2siorg,imagelab,https://github.com/c2siorg/imagelab,C2SI,verified_owner,2,15,14,1,0,12,13,0,82,2026-12-29 22:10:43+00
+7,apache/shiro,apache,shiro,https://github.com/apache/shiro,Apache Software Foundation,registered,2,16,9,2,5,10,9,3,65,2026-12-30 00:10:28+00
+8,fossology/fossology,fossology,fossology,https://github.com/fossology/fossology,FOSSology,registered,7,17,3,9,5,0,3,14,43,2026-12-29 21:08:40+00
+9,sugarlabs/musicblocks,sugarlabs,musicblocks,https://github.com/sugarlabs/musicblocks,Sugar Labs,registered,7,13,6,4,3,1,6,4,42,2026-12-29 18:34:51+00
+10,fossasia/eventyay,fossasia,eventyay,https://github.com/fossasia/eventyay,FOSSASIA,verified_owner,4,9,0,4,5,2,0,16,27,2026-12-29 19:59:09+00
+11,eclipse-sw360/sw360,eclipse-sw360,sw360,https://github.com/eclipse-sw360/sw360,SW360,registered,7,9,2,7,0,3,2,3,23,2026-12-23 09:48:28+00
+12,CircuitVerse/cv-frontend-vue,CircuitVerse,cv-frontend-vue,https://github.com/CircuitVerse/cv-frontend-vue,CircuitVerse.org,verified_owner,5,4,0,4,0,0,0,17,21,2026-12-29 18:37:01+00
+13,apache/fineract,apache,fineract,https://github.com/apache/fineract,Apache Software Foundation,registered,2,8,4,3,1,0,0,0,20,2026-12-28 19:01:04+00
+14,AOSSIE-Org/PictoPy,AOSSIE-Org,PictoPy,https://github.com/AOSSIE-Org/PictoPy,AOSSIE,registered,2,3,0,3,0,0,0,10,13,2026-12-23 09:15:18+00
+15,meshery/meshery.io,meshery,meshery.io,https://github.com/meshery/meshery.io,Meshery,verified_owner,1,1,1,0,0,0,5,3,12,2026-12-23 20:44:55+00
+16,oppia/oppia,oppia,oppia,https://github.com/oppia/oppia,Oppia Foundation,verified_owner,2,5,0,4,1,1,0,6,12,2026-12-29 21:06:44+00
+17,OWASP/legacy2mcp,OWASP,legacy2mcp,https://github.com/OWASP/legacy2mcp,OWASP Foundation,verified_owner,1,2,1,0,1,0,6,0,11,2026-12-29 21:33:15+00
+18,metabrainz/picard-docs,metabrainz,picard-docs,https://github.com/metabrainz/picard-docs,MetaBrainz Foundation Inc,verified_owner,2,3,1,1,1,0,3,1,10,2026-12-30 00:43:00+00
+19,meshery/meshery,meshery,meshery,https://github.com/meshery/meshery,CNCF,registered,1,1,1,0,0,0,2,3,9,2026-12-20 12:16:31+00
+20,CircuitVerse/CircuitVerse,CircuitVerse,CircuitVerse,https://github.com/CircuitVerse/CircuitVerse,CircuitVerse.org,verified_owner,3,6,0,6,0,0,0,3,9,2026-12-28 11:57:41+00
+21,metabrainz/listenbrainz-server,metabrainz,listenbrainz-server,https://github.com/metabrainz/listenbrainz-server,MetaBrainz Foundation Inc,verified_owner,3,6,0,4,2,0,0,3,9,2026-12-29 12:15:53+00
+22,openMF/mifos-x-field-officer-app,openMF,mifos-x-field-officer-app,https://github.com/openMF/mifos-x-field-officer-app,The Mifos Initiative,verified_owner,2,6,0,5,1,0,0,3,9,2026-12-26 17:17:31+00
+23,eclipse-platform/eclipse.platform.swt,eclipse-platform,eclipse.platform.swt,https://github.com/eclipse-platform/eclipse.platform.swt,Eclipse Foundation,verified_owner,1,4,1,3,0,0,1,0,8,2026-12-29 17:41:45+00
+24,OWASP/Nest,OWASP,Nest,https://github.com/OWASP/Nest,OWASP Foundation,registered,2,2,1,0,1,2,1,0,8,2026-12-23 17:50:57+00
+25,Catrobat/Catroweb,Catrobat,Catroweb,https://github.com/Catrobat/Catroweb,International Catrobat Association,verified_owner,1,1,1,0,0,1,1,0,6,2026-12-30 00:13:01+00
+26,openMF/mifos-x-web-app-react,openMF,mifos-x-web-app-react,https://github.com/openMF/mifos-x-web-app-react,The Mifos Initiative,verified_owner,1,1,1,0,0,0,1,1,6,2026-12-29 19:12:50+00
+27,eclipse-sw360/sw360-frontend,eclipse-sw360,sw360-frontend,https://github.com/eclipse-sw360/sw360-frontend,SW360,registered,4,5,0,5,0,1,0,0,6,2026-12-29 07:18:03+00
+28,Catrobat/Catroid,Catrobat,Catroid,https://github.com/Catrobat/Catroid,International Catrobat Association,verified_owner,1,1,0,0,1,0,0,5,6,2026-12-15 12:18:25+00
+29,apache/superset,apache,superset,https://github.com/apache/superset,Apache Software Foundation,registered,1,1,1,0,0,0,1,0,5,2026-12-28 18:39:13+00
+30,OWASP/openshield,OWASP,openshield,https://github.com/OWASP/openshield,OWASP Foundation,verified_owner,1,1,1,0,0,0,1,0,5,2026-12-19 19:12:53+00
+31,openMF/mcp-mifosx,openMF,mcp-mifosx,https://github.com/openMF/mcp-mifosx,The Mifos Initiative,verified_owner,1,2,0,2,0,2,0,1,5,2026-12-29 05:44:48+00
+32,aboutcode-org/scancode-toolkit,aboutcode-org,scancode-toolkit,https://github.com/aboutcode-org/scancode-toolkit,AboutCode,registered,3,4,0,4,0,0,0,0,4,2026-12-20 10:59:08+00
+33,CCExtractor/ccextractor,CCExtractor,ccextractor,https://github.com/CCExtractor/ccextractor,CCExtractor Development,registered,2,3,0,2,1,1,0,0,4,2026-12-28 13:44:57+00
+34,OWASP/cve-lite-cli,OWASP,cve-lite-cli,https://github.com/OWASP/cve-lite-cli,OWASP Foundation,verified_owner,1,1,0,1,0,1,0,2,4,2026-12-29 19:16:25+00
+35,OWASP/Nettacker,OWASP,Nettacker,https://github.com/OWASP/Nettacker,OWASP Foundation,verified_owner,3,0,0,0,0,3,0,0,3,NULL
+36,c2siorg/dataloom,c2siorg,dataloom,https://github.com/c2siorg/dataloom,C2SI,verified_owner,2,2,0,0,2,0,0,0,2,2026-12-14 14:28:05+00
+37,cncf/glossary,cncf,glossary,https://github.com/cncf/glossary,CNCF,verified_owner,1,2,0,2,0,0,0,0,2,2026-12-27 16:49:35+00
+38,cncf/landscape2,cncf,landscape2,https://github.com/cncf/landscape2,CNCF,verified_owner,1,2,0,0,2,0,0,0,2,2026-12-14 07:54:38+00
+39,LiquidGalaxyLAB/liquid-galaxy,LiquidGalaxyLAB,liquid-galaxy,https://github.com/LiquidGalaxyLAB/liquid-galaxy,Liquid Galaxy project,verified_owner,1,2,0,0,2,0,0,0,2,2026-12-26 12:39:12+00
+40,fossology/fossology-python,fossology,fossology-python,https://github.com/fossology/fossology-python,FOSSology,verified_owner,1,0,0,0,0,0,0,2,2,NULL
+41,cncf/landscape,cncf,landscape,https://github.com/cncf/landscape,CNCF,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-09 18:55:16+00
+42,cncf/maintainer-d,cncf,maintainer-d,https://github.com/cncf/maintainer-d,CNCF,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-23 13:12:32+00
+43,commons-app/apps-android-commons,commons-app,apps-android-commons,https://github.com/commons-app/apps-android-commons,Wikimedia Foundation,registered,1,1,0,1,0,0,0,0,1,2026-12-29 12:22:45+00
+44,honeynet/ochi,honeynet,ochi,https://github.com/honeynet/ochi,The Honeynet Project,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-29 22:37:58+00
+45,INCF/knowledge-space-agent,INCF,knowledge-space-agent,https://github.com/INCF/knowledge-space-agent,INCF,registered,1,1,0,1,0,0,0,0,1,2026-12-13 23:19:30+00
+46,JuliaLang/julia,JuliaLang,julia,https://github.com/JuliaLang/julia,The Julia Language,verified_owner,1,1,0,0,1,0,0,0,1,2026-12-17 00:43:06+00
+47,linuxfoundation/lfx-v1-sync-helper,linuxfoundation,lfx-v1-sync-helper,https://github.com/linuxfoundation/lfx-v1-sync-helper,The Linux Foundation,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-27 20:19:05+00
+48,llvm/llvm-project,llvm,llvm-project,https://github.com/llvm/llvm-project,LLVM Compiler Infrastructure,registered,1,1,0,1,0,0,0,0,1,2026-12-29 11:05:48+00
+49,numfocus/MOSS,numfocus,MOSS,https://github.com/numfocus/MOSS,NumFOCUS,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-26 10:25:02+00
+50,openMF/mifos-gazelle,openMF,mifos-gazelle,https://github.com/openMF/mifos-gazelle,The Mifos Initiative,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-29 16:47:18+00
+51,openwisp/openwisp-config,openwisp,openwisp-config,https://github.com/openwisp/openwisp-config,OpenWISP,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-29 14:02:25+00
+52,openwisp/openwisp-radius,openwisp,openwisp-radius,https://github.com/openwisp/openwisp-radius,OpenWISP,verified_owner,1,1,0,0,1,0,0,0,1,2026-12-22 01:38:45+00
+53,openwisp/openwisp-users,openwisp,openwisp-users,https://github.com/openwisp/openwisp-users,OpenWISP,verified_owner,1,1,0,0,1,0,0,0,1,2026-12-23 05:10:57+00
+54,openwisp/openwisp-wifi-login-pages,openwisp,openwisp-wifi-login-pages,https://github.com/openwisp/openwisp-wifi-login-pages,OpenWISP,verified_owner,1,1,0,0,1,0,0,0,1,2026-12-23 04:23:54+00
+55,openwisp/openwrt-openwisp-monitoring,openwisp,openwrt-openwisp-monitoring,https://github.com/openwisp/openwrt-openwisp-monitoring,OpenWISP,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-23 10:44:48+00
+56,OWASP/CheatSheetSeries,OWASP,CheatSheetSeries,https://github.com/OWASP/CheatSheetSeries,OWASP Foundation,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-29 18:21:06+00
+57,PecanProject/pecan,PecanProject,pecan,https://github.com/PecanProject/pecan,PEcAn Project,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-19 17:32:14+00
+58,rapid7/metasploit-payloads,rapid7,metasploit-payloads,https://github.com/rapid7/metasploit-payloads,Metasploit,verified_owner,1,1,0,0,1,0,0,0,1,2026-12-13 22:47:55+00
+59,Submitty/submitty.github.io,Submitty,submitty.github.io,https://github.com/Submitty/submitty.github.io,Submitty,verified_owner,1,1,0,1,0,0,0,0,1,2026-12-15 11:40:02+00
+60,intelowlproject/IntelOwl,intelowlproject,IntelOwl,https://github.com/intelowlproject/IntelOwl,The Honeynet Project,verified_owner,1,0,0,0,0,1,0,0,1,NULL
+61,wikimedia/mediawiki,wikimedia,mediawiki,https://github.com/wikimedia/mediawiki,Wikimedia Foundation,verified_owner,1,0,0,0,0,0,1,0,1,NULL

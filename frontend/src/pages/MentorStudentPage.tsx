@@ -15,6 +15,9 @@ import { MentorPullRequestList } from "@/components/mentors/MentorPullRequestLis
 import { MentorStudentOverview } from "@/components/mentors/MentorStudentOverview"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/auth-context"
+import { useNotificationDeepLink } from "@/hooks/useNotificationDeepLink"
+import { useLiveMentorNoteAdminComments } from "@/hooks/useLiveMentorNoteAdminComments"
+import { useReloadOnCommentNotifications } from "@/hooks/useReloadOnCommentNotifications"
 import { useAsync } from "@/hooks/useAsync"
 import {
   ADDITIONAL_STUDENT_SCOPE,
@@ -25,22 +28,28 @@ import {
   type AdminMentorStudentWorkspace,
 } from "@/lib/admin-mentor-student-activity"
 import { formatZonedDateTime, lastHeldMentorMeeting } from "@/lib/meeting-calendar"
+import {
+  groupMentorNoteAdminCommentsByGoalId,
+  groupMentorNoteAdminCommentsByNoteId,
+} from "@/lib/mentor-note-admin-comments"
 import { listAdminStudentReviews } from "@/services/admin-student-reviews"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import {
   loadAdminMentorStudentActivity,
   loadMentorOrganizationStudentWorkspace,
 } from "@/services/mentor-organization-workspace"
+import { mentorAuthorNames, mentorDisplayName } from "@/lib/mentor-author-names"
 import { mentorStudentDisplayName } from "@/services/mentors"
 import { NO_MEETING_ORG } from "@/types/meetings"
 
 const SECTIONS = [
   { href: "#overview", label: "Overview" },
-  { href: "#organizations", label: "Organizations" },
-  { href: "#pull-requests", label: "Pull requests" },
   { href: "#goals", label: "Goals" },
   { href: "#mentoring-history", label: "Mentoring History" },
+  { href: "#organizations", label: "Organizations" },
+  { href: "#pull-requests", label: "Pull requests" },
   { href: "#contributions", label: "Contributions" },
 ]
 
@@ -61,7 +70,9 @@ export function MentorStudentPage() {
   const { studentId, organizationId } = useParams()
   const location = useLocation()
   const { mentor } = useAuth()
-  const mentorName = mentor?.full_name?.trim() || "this mentor"
+  const { openNoteId, openGoalId, openReviewId, clearDeepLink } = useNotificationDeepLink()
+  const mentorName = mentor ? mentorDisplayName(mentor) : "Mentor"
+  const mentorAuthorNameMap = mentor?.id ? mentorAuthorNames([mentor]) : undefined
   const [scope, setScope] = useState(organizationId ?? ALL_ORG_ACTIVITY)
   const state = useAsync(async () => {
     if (!studentId || !mentor?.id) {
@@ -71,9 +82,10 @@ export function MentorStudentPage() {
       const workspace = asAdminWorkspace(
         await loadMentorOrganizationStudentWorkspace(studentId, mentor.id, organizationId),
       )
-      const [meetings, adminReviews] = await Promise.all([
+      const [meetings, adminReviews, noteAdminComments] = await Promise.all([
         listMentorStudentMeetings(mentor.id, studentId),
         listAdminStudentReviews({ studentId }),
+        listMentorNoteAdminComments({ studentId, mentorId: mentor.id }),
       ])
       return {
         workspaces: workspace ? [workspace] : [],
@@ -81,15 +93,17 @@ export function MentorStudentPage() {
         scoped: true,
         meetings,
         adminReviews,
+        noteAdminComments,
       }
     }
     const workspaces = sortAdminMentorStudentWorkspaces(
       await loadAdminMentorStudentActivity(mentor.id, studentId),
     )
     const additionalWorkspace = await loadAdditionalMentorStudentWorkspace(mentor.id, studentId)
-    const [meetings, adminReviews] = await Promise.all([
+    const [meetings, adminReviews, noteAdminComments] = await Promise.all([
       listMentorStudentMeetings(mentor.id, studentId),
       listAdminStudentReviews({ studentId }),
+      listMentorNoteAdminComments({ studentId, mentorId: mentor.id }),
     ])
     return {
       workspaces: workspaces.length > 0 ? workspaces : additionalWorkspace ? [additionalWorkspace] : [],
@@ -97,18 +111,28 @@ export function MentorStudentPage() {
       scoped: false,
       meetings,
       adminReviews,
+      noteAdminComments,
     }
   }, `${studentId ?? "mentor-student"}:${organizationId ?? "all"}:${mentor?.id ?? "none"}`)
+  useReloadOnCommentNotifications(state.reload, studentId)
+  const liveNoteAdminComments = useLiveMentorNoteAdminComments(
+    state.data?.noteAdminComments,
+    studentId,
+    mentor?.id,
+  )
 
   const workspaces = useMemo(() => state.data?.workspaces ?? [], [state.data])
   const additionalWorkspace = state.data?.additionalWorkspace ?? null
   const scoped = Boolean(state.data?.scoped)
+  const recordDeepLink = Boolean(openNoteId || openGoalId)
   const selectedScope =
     scoped && organizationId
       ? organizationId
-      : scope === ALL_ORG_ACTIVITY || workspaces.some((item) => item.organizationId === scope)
-        ? scope
-        : ALL_ORG_ACTIVITY
+      : recordDeepLink
+        ? ALL_ORG_ACTIVITY
+        : scope === ALL_ORG_ACTIVITY || workspaces.some((item) => item.organizationId === scope)
+          ? scope
+          : ALL_ORG_ACTIVITY
   const workspace = useMemo(() => {
     if (workspaces.length === 0) {
       return null
@@ -121,6 +145,14 @@ export function MentorStudentPage() {
       additionalWorkspace,
     )
   }, [additionalWorkspace, scoped, selectedScope, workspaces])
+  const noteAdminCommentsByNoteId = useMemo(
+    () => groupMentorNoteAdminCommentsByNoteId(liveNoteAdminComments),
+    [liveNoteAdminComments],
+  )
+  const goalAdminCommentsByGoalId = useMemo(
+    () => groupMentorNoteAdminCommentsByGoalId(liveNoteAdminComments),
+    [liveNoteAdminComments],
+  )
 
   useEffect(() => {
     if (!organizationId || state.status !== "success" || !location.hash) {
@@ -263,60 +295,45 @@ export function MentorStudentPage() {
         reviews={state.data?.adminReviews ?? []}
         studentId={workspace.student.id}
         emptyDescription="No administrator reviews for this student yet."
+        initialOpenReviewId={openReviewId}
+        onDeepLinkConsumed={clearDeepLink}
       />
-      {fromMyStudents ? (
-        <>
-          <MentorGoalsSection
-            goals={workspace.goals}
-            mentorId={mentor?.id ?? ""}
-            studentId={workspace.student.id}
-            organizationId={writeOrganizationId}
-            canEdit={canWrite}
-            onChanged={state.reload}
-          />
-          <MentorMentoringHistory
-            notes={workspace.notes}
-            mentorId={mentor?.id ?? ""}
-            studentId={workspace.student.id}
-            organizationId={writeOrganizationId}
-            authorName={mentorName}
-            canEdit={canWrite}
-            onChanged={state.reload}
-          />
-          <MentorOrganizationActivity organizations={workspace.organizations} />
-          <MentorPullRequestList
-            pullRequests={workspace.pullRequests}
-            canReview={canReview}
-            organizationId={canReview ? writeOrganizationId : undefined}
-          />
-        </>
-      ) : (
-        <>
-          <MentorOrganizationActivity organizations={workspace.organizations} />
-          <MentorPullRequestList
-            pullRequests={workspace.pullRequests}
-            canReview={canReview}
-            organizationId={canReview ? writeOrganizationId : undefined}
-          />
-          <MentorGoalsSection
-            goals={workspace.goals}
-            mentorId={mentor?.id ?? ""}
-            studentId={workspace.student.id}
-            organizationId={writeOrganizationId}
-            canEdit={canWrite}
-            onChanged={state.reload}
-          />
-          <MentorMentoringHistory
-            notes={workspace.notes}
-            mentorId={mentor?.id ?? ""}
-            studentId={workspace.student.id}
-            organizationId={writeOrganizationId}
-            authorName={mentorName}
-            canEdit={canWrite}
-            onChanged={state.reload}
-          />
-        </>
-      )}
+      <MentorGoalsSection
+        goals={workspace.goals}
+        mentorId={mentor?.id ?? ""}
+        studentId={workspace.student.id}
+        organizationId={writeOrganizationId}
+        authorNames={mentorAuthorNameMap}
+        authorName={mentorName}
+        canEdit={canWrite}
+        onChanged={state.reload}
+        goalAdminCommentsByGoalId={goalAdminCommentsByGoalId}
+        canMentorAcknowledgeComments
+        initialOpenGoalId={openGoalId}
+        onDeepLinkConsumed={clearDeepLink}
+        onGoalCommentsChanged={state.reload}
+      />
+      <MentorMentoringHistory
+        notes={workspace.notes}
+        mentorId={mentor?.id ?? ""}
+        studentId={workspace.student.id}
+        organizationId={writeOrganizationId}
+        authorNames={mentorAuthorNameMap}
+        authorName={mentorName}
+        canEdit={canWrite}
+        onChanged={state.reload}
+        noteAdminCommentsByNoteId={noteAdminCommentsByNoteId}
+        canMentorAcknowledgeComments
+        initialOpenNoteId={openNoteId}
+        onDeepLinkConsumed={clearDeepLink}
+        onNoteCommentsChanged={state.reload}
+      />
+      <MentorOrganizationActivity organizations={workspace.organizations} />
+      <MentorPullRequestList
+        pullRequests={workspace.pullRequests}
+        canReview={canReview}
+        organizationId={canReview ? writeOrganizationId : undefined}
+      />
       <MentorContributions
         stats={workspace.stats}
         issues={workspace.issues}

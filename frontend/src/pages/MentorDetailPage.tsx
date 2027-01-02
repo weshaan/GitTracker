@@ -29,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useLiveMentorNoteAdminComments } from "@/hooks/useLiveMentorNoteAdminComments"
 import { useAsync } from "@/hooks/useAsync"
 import { formatUtcDate, formatUtcDateTime } from "@/lib/dates"
 import {
@@ -42,10 +43,15 @@ import {
   additionalStudentsOutsideOrganizations,
   mentorStudentCategoryCounts,
 } from "@/lib/mentor-additional-students"
+import {
+  groupMentorNoteAdminCommentsByGoalId,
+  groupMentorNoteAdminCommentsByNoteId,
+} from "@/lib/mentor-note-admin-comments"
 import { sortRecentStudents } from "@/lib/mentor-recent-activity"
 import { pageCount, paginate } from "@/lib/pagination"
 import { loadMentorAdditionalStudentRows } from "@/services/mentor-additional-students"
 import { listMentorStudentGoals, listMentorStudentNotes } from "@/services/mentor-mentoring"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import {
   adminMentorStudentPath,
   loadAdminMentorOrganizationMonitoring,
@@ -89,14 +95,16 @@ export function MentorDetailPage() {
     if (!mentor) {
       throw new Error("Mentor not found.")
     }
-    const [monitoring, directory, meetings, additionalStudents, notes, goals] = await Promise.all([
-      loadAdminMentorOrganizationMonitoring(mentor.id),
-      listOrganizationDirectory(),
-      listMentorMeetings(mentor.id),
-      loadMentorAdditionalStudentRows(mentor.id),
-      listMentorStudentNotes({ mentorId: mentor.id }),
-      listMentorStudentGoals({ mentorId: mentor.id }),
-    ])
+    const [monitoring, directory, meetings, additionalStudents, notes, goals, adminComments] =
+      await Promise.all([
+        loadAdminMentorOrganizationMonitoring(mentor.id),
+        listOrganizationDirectory(),
+        listMentorMeetings(mentor.id),
+        loadMentorAdditionalStudentRows(mentor.id),
+        listMentorStudentNotes({ mentorId: mentor.id }),
+        listMentorStudentGoals({ mentorId: mentor.id }),
+        listMentorNoteAdminComments({ mentorId: mentor.id }),
+      ])
     const knownStudentIds = new Set([
       ...uniqueAdminMentorStudents(monitoring.organizations).map((student) => student.studentId),
       ...additionalStudents.map((student) => student.student_id),
@@ -116,11 +124,17 @@ export function MentorDetailPage() {
       additionalStudents,
       notes,
       goals,
+      adminComments,
       extraStudents,
       unassigned: directory.filter((row) => !row.mentor_id),
       directoryById: new Map(directory.map((row) => [row.organization_id, row])),
     }
   }, mentorId ?? "missing-mentor")
+  const liveAdminComments = useLiveMentorNoteAdminComments(
+    state.data?.adminComments,
+    null,
+    mentorId,
+  )
 
   async function handleSave(values: MentorFormValues) {
     if (!state.data) {
@@ -519,6 +533,8 @@ export function MentorDetailPage() {
             mentorId={mentor.id}
             mentorName={mentor.full_name}
             studentPath={(studentId) => adminMentorStudentPath(mentor.id, studentId)}
+            noteAdminCommentsByNoteId={groupMentorNoteAdminCommentsByNoteId(liveAdminComments)}
+            goalAdminCommentsByGoalId={groupMentorNoteAdminCommentsByGoalId(liveAdminComments)}
           />
         </TabsContent>
 

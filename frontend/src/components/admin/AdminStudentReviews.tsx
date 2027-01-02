@@ -1,17 +1,25 @@
 import { useMemo, useState } from "react"
 
+import { AdminReviewTitleMark } from "@/components/admin/AdminReviewTitleMark"
+import { AdminStudentReviewInfoDialog } from "@/components/admin/AdminStudentReviewInfoDialog"
 import { FilterSelect } from "@/components/filters/FilterSelect"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
+import { MentoringRecordBoardCard } from "@/components/mentors/MentoringRecordBoardCard"
+import { MentoringRecordInfoButton } from "@/components/mentors/MentoringRecordInfoButton"
 import {
   MentorNoteFormDialog,
   type MentorNoteFormValues,
 } from "@/components/mentors/MentorNoteFormDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatUtcDateTime } from "@/lib/dates"
+import { adminStudentReviewAuthorLabel } from "@/lib/admin-author-names"
+import {
+  adminReviewCardBodyClass,
+  adminReviewCardBorderClass,
+  adminReviewControlAccent,
+  adminReviewHeaderClass,
+} from "@/lib/mentoring-record-accent"
 import { NOTE_TYPE_OPTIONS, noteTypeLabel, type NoteTypeFilter } from "@/lib/mentor-mentoring"
 import {
   createAdminStudentReview,
@@ -25,27 +33,31 @@ const CATEGORY_FILTERS: Array<{ value: NoteTypeFilter; label: string }> = [
   ...NOTE_TYPE_OPTIONS,
 ]
 const BOARD_PREVIEW_COUNT = 3
-const ADMIN_REVIEW_CARD_CLASS =
-  "flex min-h-56 flex-col border-amber-200 bg-amber-50/60 sm:aspect-square dark:border-amber-800 dark:bg-amber-950/35"
 
 export function AdminStudentReviews({
   reviews,
   studentId,
   currentUserId,
+  authorNames,
   canEdit = false,
   onChanged,
   sectionId = "admin-reviews",
   title = "Admin reviews",
   emptyDescription,
+  initialOpenReviewId,
+  onDeepLinkConsumed,
 }: {
   reviews: AdminStudentReview[]
   studentId: string
   currentUserId?: string | null
+  authorNames?: Record<string, string>
   canEdit?: boolean
   onChanged?: () => void
   sectionId?: string
   title?: string
   emptyDescription?: string
+  initialOpenReviewId?: string | null
+  onDeepLinkConsumed?: () => void
 }) {
   const [filter, setFilter] = useState<NoteTypeFilter>("all")
   const [formOpen, setFormOpen] = useState(false)
@@ -57,13 +69,22 @@ export function AdminStudentReviews({
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const [infoDialogReviewId, setInfoDialogReviewId] = useState<string | null>(null)
+  const deepLinkedReviewId =
+    initialOpenReviewId && reviews.some((review) => review.id === initialOpenReviewId)
+      ? initialOpenReviewId
+      : null
+  const openReviewId = infoDialogReviewId ?? deepLinkedReviewId
 
   const filtered = useMemo(() => {
     const scoped =
       filter === "all" ? reviews : reviews.filter((review) => review.note_type === filter)
     return [...scoped].sort((left, right) => right.created_at.localeCompare(left.created_at))
   }, [filter, reviews])
-  const shown = expanded ? filtered : filtered.slice(0, BOARD_PREVIEW_COUNT)
+  const shown = expanded || Boolean(deepLinkedReviewId) ? filtered : filtered.slice(0, BOARD_PREVIEW_COUNT)
+  const infoDialogReview = openReviewId
+    ? reviews.find((review) => review.id === openReviewId) ?? null
+    : null
 
   function canEditReview(review: AdminStudentReview): boolean {
     return Boolean(canEdit && currentUserId && review.created_by === currentUserId)
@@ -167,45 +188,45 @@ export function AdminStudentReviews({
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {shown.map((review) => (
-              <Card key={review.id} className={ADMIN_REVIEW_CARD_CLASS}>
-                <CardHeader className="gap-2">
-                  <CardTitle className="line-clamp-2">
-                    {review.title || noteTypeLabel(review.note_type)}
-                  </CardTitle>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline" className="border-amber-700/40 bg-amber-100/80 text-amber-950 dark:border-amber-500/40 dark:bg-amber-900/60 dark:text-amber-50">
-                      Admin review
-                    </Badge>
-                    <Badge variant="secondary">{noteTypeLabel(review.note_type)}</Badge>
-                    <p className="text-xs text-muted-foreground">{formatUtcDateTime(review.created_at)}</p>
-                  </div>
-                </CardHeader>
-                <CardContent className="min-h-0 flex-1 overflow-y-auto">
-                  <p className="whitespace-pre-wrap text-sm">{review.content}</p>
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Given by: {review.author_name}
-                  </p>
-                </CardContent>
-                {canEditReview(review) ? (
-                  <CardFooter className="mt-auto flex gap-2 bg-transparent">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setEditing(review)
-                        setFormError(null)
-                        setFormOpen(true)
-                      }}
-                    >
-                      Edit
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(review)}>
-                      Delete
-                    </Button>
-                  </CardFooter>
-                ) : null}
-              </Card>
+              <MentoringRecordBoardCard
+                key={review.id}
+                title={review.title || noteTypeLabel(review.note_type)}
+                titleIcon={<AdminReviewTitleMark />}
+                headerClassName={adminReviewHeaderClass(review.note_type)}
+                borderClassName={adminReviewCardBorderClass}
+                bodyClassName={adminReviewCardBodyClass}
+                infoButton={
+                  <MentoringRecordInfoButton
+                    active={openReviewId === review.id}
+                    accent={adminReviewControlAccent}
+                    ariaLabel="View review details"
+                    onClick={() => setInfoDialogReviewId(review.id)}
+                  />
+                }
+                footer={
+                  canEditReview(review) ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditing(review)
+                          setFormError(null)
+                          setFormOpen(true)
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(review)}>
+                        Delete
+                      </Button>
+                    </>
+                  ) : undefined
+                }
+              >
+                <p className="line-clamp-6 whitespace-pre-wrap text-sm">{review.content}</p>
+              </MentoringRecordBoardCard>
             ))}
           </div>
           {filtered.length > BOARD_PREVIEW_COUNT ? (
@@ -215,6 +236,20 @@ export function AdminStudentReviews({
           ) : null}
         </div>
       )}
+
+      {infoDialogReview ? (
+        <AdminStudentReviewInfoDialog
+          open={openReviewId === infoDialogReview.id}
+          onOpenChange={(open) => {
+            if (!open) {
+              setInfoDialogReviewId(null)
+              onDeepLinkConsumed?.()
+            }
+          }}
+          review={infoDialogReview}
+          authorLabel={adminStudentReviewAuthorLabel(infoDialogReview, authorNames)}
+        />
+      ) : null}
 
       <MentorNoteFormDialog
         open={formOpen}

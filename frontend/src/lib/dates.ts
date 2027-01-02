@@ -117,6 +117,35 @@ export function formatUtcDateTime(value: string | null | undefined): string {
   return `${parts.date} ${parts.time} IST`
 }
 
+export function formatCommentTimestamp(
+  value: string,
+  now = new Date(),
+): { display: string; full: string } {
+  const full = formatUtcDateTime(value)
+  const created = displayDate(value)
+  if (!created) {
+    return { display: full, full }
+  }
+  const diffMs = now.getTime() - created.getTime()
+  if (diffMs < 60_000) {
+    return { display: "Just now", full }
+  }
+  const minutes = Math.floor(diffMs / 60_000)
+  if (minutes < 60) {
+    return { display: `${minutes}m ago`, full }
+  }
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) {
+    return { display: `${hours}h ago`, full }
+  }
+  const days = Math.floor(hours / 24)
+  if (days < 7) {
+    return { display: `${days}d ago`, full }
+  }
+  const parts = istParts(value)
+  return { display: parts?.date ?? full, full }
+}
+
 export function eachUtcDate(start: string, end: string): string[] {
   const dates: string[] = []
   let current = start

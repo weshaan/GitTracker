@@ -15,6 +15,9 @@ import { MentorPullRequestList } from "@/components/mentors/MentorPullRequestLis
 import { MentorStudentOverview } from "@/components/mentors/MentorStudentOverview"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/auth-context"
+import { useAdminComposeName } from "@/hooks/useAdminComposeName"
+import { useLiveMentorNoteAdminComments } from "@/hooks/useLiveMentorNoteAdminComments"
+import { useNotificationDeepLink } from "@/hooks/useNotificationDeepLink"
 import { useAsync } from "@/hooks/useAsync"
 import {
   ADDITIONAL_STUDENT_SCOPE,
@@ -24,15 +27,23 @@ import {
   sortAdminMentorStudentWorkspaces,
 } from "@/lib/admin-mentor-student-activity"
 import { formatZonedDateTime, lastHeldMentorMeeting } from "@/lib/meeting-calendar"
+import {
+  groupMentorNoteAdminCommentsByGoalId,
+  groupMentorNoteAdminCommentsByNoteId,
+} from "@/lib/mentor-note-admin-comments"
 import { listAdminStudentReviews } from "@/services/admin-student-reviews"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import { loadAdditionalMentorStudentWorkspace } from "@/services/mentor-additional-students"
 import { listMentorStudentMeetings } from "@/services/mentor-meetings"
 import { loadAdminMentorStudentActivity } from "@/services/mentor-organization-workspace"
+import { mentorAuthorNames, mentorDisplayName } from "@/lib/mentor-author-names"
 import { getMentor, mentorStudentDisplayName } from "@/services/mentors"
 
 export function AdminMentorStudentPage() {
   const { mentorId, studentId } = useParams()
   const { user } = useAuth()
+  const adminCommentAuthorName = useAdminComposeName()
+  const { openNoteId, openGoalId, openReviewId, clearDeepLink } = useNotificationDeepLink()
   const [scope, setScope] = useState(ALL_ORG_ACTIVITY)
   const state = useAsync(async () => {
     if (!mentorId || !studentId) {
@@ -48,13 +59,15 @@ export function AdminMentorStudentPage() {
     const additionalWorkspace = await loadAdditionalMentorStudentWorkspace(mentor.id, studentId, {
       includeInactive: true,
     })
-    const [meetings, adminReviews] = await Promise.all([
+    const [meetings, adminReviews, noteAdminComments] = await Promise.all([
       listMentorStudentMeetings(mentor.id, studentId),
       listAdminStudentReviews({ studentId }),
+      listMentorNoteAdminComments({ studentId, mentorId: mentor.id }),
     ])
     return {
       mentor,
       adminReviews,
+      noteAdminComments,
       workspaces:
         organizationWorkspaces.length > 0
           ? organizationWorkspaces
@@ -65,13 +78,21 @@ export function AdminMentorStudentPage() {
       meetings,
     }
   }, `${mentorId ?? "missing-mentor"}:${studentId ?? "missing-student"}`)
+  const liveNoteAdminComments = useLiveMentorNoteAdminComments(
+    state.data?.noteAdminComments,
+    studentId,
+    mentorId,
+  )
 
   const workspaces = useMemo(() => state.data?.workspaces ?? [], [state.data])
   const additionalWorkspace = state.data?.additionalWorkspace ?? null
+  const recordDeepLink = Boolean(openNoteId || openGoalId)
   const selectedScope =
-    scope === ALL_ORG_ACTIVITY || workspaces.some((item) => item.organizationId === scope)
-      ? scope
-      : ALL_ORG_ACTIVITY
+    recordDeepLink
+      ? ALL_ORG_ACTIVITY
+      : scope === ALL_ORG_ACTIVITY || workspaces.some((item) => item.organizationId === scope)
+        ? scope
+        : ALL_ORG_ACTIVITY
   const workspace = useMemo(
     () =>
       workspaces.length === 0
@@ -125,6 +146,10 @@ export function AdminMentorStudentPage() {
   const lastMeetOn = lastMeeting
     ? formatZonedDateTime(lastMeeting.start_at, lastMeeting.timezone)
     : null
+  const noteAdminCommentsByNoteId = groupMentorNoteAdminCommentsByNoteId(liveNoteAdminComments)
+  const goalAdminCommentsByGoalId = groupMentorNoteAdminCommentsByGoalId(liveNoteAdminComments)
+  const mentorLabel = mentorDisplayName(mentor)
+  const mentorNameById = mentorAuthorNames([mentor])
 
   return (
     <div className="space-y-8">
@@ -191,6 +216,8 @@ export function AdminMentorStudentPage() {
         studentId={workspace.student.id}
         currentUserId={user?.id}
         canEdit
+        initialOpenReviewId={openReviewId}
+        onDeepLinkConsumed={clearDeepLink}
         onChanged={state.reload}
       />
       <MentorGoalsSection
@@ -203,7 +230,16 @@ export function AdminMentorStudentPage() {
             ? undefined
             : workspace.organizationId
         }
+        authorNames={mentorNameById}
+        authorName={mentorLabel}
         canEdit={false}
+        goalAdminCommentsByGoalId={goalAdminCommentsByGoalId}
+        currentUserId={user?.id}
+        canAdminCommentOnGoals
+        adminCommentAuthorName={adminCommentAuthorName}
+        initialOpenGoalId={openGoalId}
+        onDeepLinkConsumed={clearDeepLink}
+        onGoalCommentsChanged={state.reload}
       />
       <MentorMentoringHistory
         notes={workspace.notes}
@@ -215,8 +251,16 @@ export function AdminMentorStudentPage() {
             ? undefined
             : workspace.organizationId
         }
-        authorName={mentor.full_name}
+        authorNames={mentorNameById}
+        authorName={mentorLabel}
         canEdit={false}
+        noteAdminCommentsByNoteId={noteAdminCommentsByNoteId}
+        currentUserId={user?.id}
+        canAdminCommentOnNotes
+        adminCommentAuthorName={adminCommentAuthorName}
+        initialOpenNoteId={openNoteId}
+        onDeepLinkConsumed={clearDeepLink}
+        onNoteCommentsChanged={state.reload}
       />
       <MentorOrganizationActivity organizations={workspace.organizations} />
       <MentorPullRequestList

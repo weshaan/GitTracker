@@ -1,10 +1,15 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { MentorRecentNotesGoals } from "@/components/mentors/MentorRecentNotesGoals"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import type { MentorStudentGoal, MentorStudentNote } from "@/types/database"
+
+vi.mock("@/services/mentor-note-admin-comments", () => ({
+  listMentorNoteAdminComments: vi.fn(async () => []),
+}))
 
 const goals: MentorStudentGoal[] = [
   {
@@ -69,6 +74,22 @@ const notes: MentorStudentNote[] = [
 describe("MentorRecentNotesGoals", () => {
   it("reveals the latest goals and note after a student is opened", async () => {
     const user = userEvent.setup()
+    vi.mocked(listMentorNoteAdminComments).mockResolvedValue([
+      {
+        id: "comment-1",
+        note_id: null,
+        goal_id: "goal-new",
+        mentor_id: "mentor-1",
+        student_id: "student-1",
+        content: "Please add more detail.",
+        author_name: "Administrator",
+        created_by: "admin-1",
+        created_at: "2026-12-30T11:00:00.000Z",
+        updated_at: "2026-12-30T11:00:00.000Z",
+        acknowledged_at: null,
+        acknowledged_by: null,
+      },
+    ])
     render(
       <MemoryRouter>
         <MentorRecentNotesGoals
@@ -78,6 +99,24 @@ describe("MentorRecentNotesGoals", () => {
           mentorId="mentor-1"
           mentorName="Priya Shah"
           studentPath={(studentId) => `/mentors/mentor-1/students/${studentId}`}
+          goalAdminCommentsByGoalId={{
+            "goal-new": [
+              {
+                id: "comment-1",
+                note_id: null,
+                goal_id: "goal-new",
+                mentor_id: "mentor-1",
+                student_id: "student-1",
+                content: "Please add more detail.",
+                author_name: "Administrator",
+                created_by: "admin-1",
+                created_at: "2026-12-30T11:00:00.000Z",
+                updated_at: "2026-12-30T11:00:00.000Z",
+                acknowledged_at: null,
+                acknowledged_by: null,
+              },
+            ],
+          }}
         />
       </MemoryRouter>,
     )
@@ -92,6 +131,14 @@ describe("MentorRecentNotesGoals", () => {
     expect(screen.getByRole("heading", { name: "Goals" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Mentoring History" })).toBeInTheDocument()
     expect(screen.getByText("Open a second pull request")).toBeInTheDocument()
+    expect(screen.queryByText("Please add more detail.")).not.toBeInTheDocument()
+    const goalCard = screen.getByText("Open a second pull request").closest("[data-slot=card]")
+    expect(goalCard).not.toBeNull()
+    await user.click(
+      within(goalCard as HTMLElement).getByRole("button", { name: "View details and administrator comments" }),
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Please add more detail.")
+    await user.click(screen.getByRole("button", { name: "Close" }))
     expect(screen.getByText("Older goal")).toBeInTheDocument()
     expect(screen.getByText("Latest check-in")).toBeInTheDocument()
     expect(screen.queryByText("Older note")).not.toBeInTheDocument()

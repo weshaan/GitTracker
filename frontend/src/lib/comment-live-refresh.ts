@@ -1,0 +1,1 @@
+export const COMMENT_LIVE_REFRESH_MS = 3000

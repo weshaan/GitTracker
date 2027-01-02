@@ -9,7 +9,7 @@ import {
   latestNoteForStudent,
   type MentorRecentStudent,
 } from "@/lib/mentor-recent-activity"
-import type { MentorStudentGoal, MentorStudentNote } from "@/types/database"
+import type { MentorNoteAdminComment, MentorStudentGoal, MentorStudentNote } from "@/types/database"
 
 export function MentorRecentNotesGoals({
   students,
@@ -18,6 +18,8 @@ export function MentorRecentNotesGoals({
   mentorId,
   mentorName,
   studentPath,
+  noteAdminCommentsByNoteId = {},
+  goalAdminCommentsByGoalId = {},
 }: {
   students: MentorRecentStudent[]
   notes: MentorStudentNote[]
@@ -25,6 +27,8 @@ export function MentorRecentNotesGoals({
   mentorId: string
   mentorName: string
   studentPath: (studentId: string) => string
+  noteAdminCommentsByNoteId?: Record<string, MentorNoteAdminComment[]>
+  goalAdminCommentsByGoalId?: Record<string, MentorNoteAdminComment[]>
 }) {
   const [openStudentId, setOpenStudentId] = useState<string | null>(null)
 
@@ -58,18 +62,23 @@ export function MentorRecentNotesGoals({
                     goals={recentGoals}
                     mentorId={mentorId}
                     studentId={student.studentId}
+                    authorNames={{ [mentorId]: mentorName }}
+                    authorName={mentorName}
                     canEdit={false}
                     sectionId={`recent-goals-${student.studentId}`}
                     emptyDescription="No goals yet."
+                    goalAdminCommentsByGoalId={goalAdminCommentsByGoalId}
                   />
                   <MentorMentoringHistory
                     notes={recentNote ? [recentNote] : []}
                     mentorId={mentorId}
                     studentId={student.studentId}
+                    authorNames={{ [mentorId]: mentorName }}
                     authorName={mentorName}
                     canEdit={false}
                     sectionId={`recent-notes-${student.studentId}`}
                     emptyDescription="No notes yet."
+                    noteAdminCommentsByNoteId={noteAdminCommentsByNoteId}
                   />
                   <Link className="underline-offset-4 hover:underline" to={studentPath(student.studentId)}>
                     Open student profile

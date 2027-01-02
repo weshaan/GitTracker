@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { adminAuthorLabel, adminAuthorNames } from "@/lib/admin-author-names"
+import {
+  adminAuthorLabel,
+  adminAuthorNames,
+  adminStudentReviewAuthorLabel,
+} from "@/lib/admin-author-names"
 
 describe("admin author names", () => {
   it("maps admin ids to display names", () => {
@@ -10,5 +14,17 @@ describe("admin author names", () => {
     ])
     expect(adminAuthorLabel(names, "a1")).toBe("One Admin")
     expect(adminAuthorLabel(names, "a2")).toBe("two@example.com")
+  })
+
+  it("resolves admin review author labels", () => {
+    expect(
+      adminStudentReviewAuthorLabel(
+        { created_by: "a1", author_name: "Stored Name" },
+        { a1: "Live Name" },
+      ),
+    ).toBe("Live Name")
+    expect(
+      adminStudentReviewAuthorLabel({ created_by: "a1", author_name: "Stored Name" }, undefined),
+    ).toBe("Stored Name")
   })
 })

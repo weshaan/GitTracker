@@ -1,8 +1,8 @@
 # Versions
 
-Each Git commit is one product version. Version 1 covers the tracker before mentor accounts. Version 2 starts with the first mentor commit. Version 3 starts with organization-centric mentoring.
+Each Git commit is one product version. Version 1 covers the tracker before mentor accounts. Version 2 starts with the first mentor commit. Version 3 starts with organization-centric mentoring. Version 4 starts with mentoring feedback and notifications.
 
-Current version: **3.7**
+Current version: **4.1**
 
 ## Version 1
 
@@ -38,9 +38,15 @@ Current version: **3.7**
 | 3.1 | [3.1.md](<versions/version 3/3.1.md>) | `d84a452` | 2026-12-24 | Organization-centric mentoring |
 | 3.2 | [3.2.md](<versions/version 3/3.2.md>) | `d85961e` | 2026-12-26 | Mentor and dashboard interface updates |
 | 3.3 | [3.3.md](<versions/version 3/3.3.md>) | `bb89289` | 2026-12-26 | Mentor workspace interface updates |
-| 3.4 | [3.4.md](<versions/version 3/3.4.md>) | uncommitted | 2026-12-28 | Mentor calendar and meeting scheduling |
-| 3.5 | [3.5.md](<versions/version 3/3.5.md>) | uncommitted | 2026-12-28 | Additional mentoring students and calendar updates |
-| 3.6 | [3.6.md](<versions/version 3/3.6.md>) | uncommitted | 2026-12-28 | Mentoring summaries, date display, and mentor profile updates |
-| 3.7 | [3.7.md](<versions/version 3/3.7.md>) | uncommitted | 2026-12-29 | Admin dashboard mentor overview and administrator student reviews |
+| 3.4 | [3.4.md](<versions/version 3/3.4.md>) | `2d94302` | 2026-12-28 | Mentor calendar and meeting scheduling |
+| 3.5 | [3.5.md](<versions/version 3/3.5.md>) | `e00173c` | 2026-12-28 | Additional mentoring students and calendar updates |
+| 3.6 | [3.6.md](<versions/version 3/3.6.md>) | `e00173c` | 2026-12-28 | Mentoring summaries, date display, and mentor profile updates |
+| 3.7 | [3.7.md](<versions/version 3/3.7.md>) | `2bb1b15` | 2026-12-29 | Admin dashboard mentor overview and administrator student reviews |
 
-The next commit becomes 3.8.
+## Version 4
+
+| Version | File | Commit | Date | Summary |
+| --- | --- | --- | --- | --- |
+| 4.1 | [4.1.md](<versions/version 4/4.1.md>) | uncommitted | 2027-01-02 | Administrator comments, notifications, and deleted-record notices |
+
+The next commit becomes 4.2.

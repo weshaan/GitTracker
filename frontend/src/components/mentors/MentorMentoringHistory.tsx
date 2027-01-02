@@ -1,14 +1,13 @@
 import { useMemo, useState } from "react"
 
 import { FilterSelect } from "@/components/filters/FilterSelect"
+import { DeletedRecordOverlay } from "@/components/layout/DeletedRecordOverlay"
 import { EmptyState } from "@/components/layout/EmptyState"
 import { ConfirmDialog } from "@/components/mentors/ConfirmDialog"
 import { MentorNoteFormDialog, type MentorNoteFormValues } from "@/components/mentors/MentorNoteFormDialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
+import { useDeletedRecordNotice } from "@/hooks/useDeletedRecordNotice"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatUtcDateTime } from "@/lib/dates"
 import {
   NOTE_TYPE_OPTIONS,
   filterNotesByType,
@@ -21,7 +20,22 @@ import {
   deleteMentorStudentNote,
   updateMentorStudentNote,
 } from "@/services/mentor-mentoring"
-import type { MentorStudentNote } from "@/types/database"
+import { MentoringRecordBoardCard } from "@/components/mentors/MentoringRecordBoardCard"
+import { MentoringRecordCommentMark } from "@/components/mentors/MentoringRecordCommentMark"
+import { MentoringRecordInfoButton } from "@/components/mentors/MentoringRecordInfoButton"
+import { MentoringRecordLegendHint } from "@/components/mentors/MentoringRecordLegendHint"
+import { MentoringRecordInfoDialog } from "@/components/mentors/MentoringRecordInfoDialog"
+import { mentorDisplayName, mentoringRecordMentorLabel } from "@/lib/mentor-author-names"
+import { noteRecordControlAccent, noteRecordHeaderClass } from "@/lib/mentoring-record-accent"
+import { MENTORING_NOTE_LEGEND } from "@/lib/mentoring-record-icon-data"
+import { NoteRecordTitleMark } from "@/lib/mentoring-record-icons"
+import {
+  applyMentorNoteAdminCommentPatches,
+  flattenMentorNoteAdminComments,
+  groupMentorNoteAdminCommentsByNoteId,
+  mentoringRecordCommentHighlight,
+} from "@/lib/mentor-note-admin-comments"
+import type { MentorNoteAdminComment, MentorStudentNote } from "@/types/database"
 
 const CATEGORY_FILTERS: Array<{ value: NoteTypeFilter; label: string }> = [
   { value: "all", label: "All notes" },
@@ -41,6 +55,14 @@ export function MentorMentoringHistory({
   sectionId = "mentoring-history",
   title = "Mentoring History",
   emptyDescription,
+  noteAdminCommentsByNoteId = {},
+  currentUserId,
+  canAdminCommentOnNotes = false,
+  canMentorAcknowledgeComments = false,
+  onNoteCommentsChanged,
+  adminCommentAuthorName,
+  initialOpenNoteId,
+  onDeepLinkConsumed,
 }: {
   notes: MentorStudentNote[]
   mentorId?: string
@@ -53,6 +75,14 @@ export function MentorMentoringHistory({
   sectionId?: string
   title?: string
   emptyDescription?: string
+  noteAdminCommentsByNoteId?: Record<string, MentorNoteAdminComment[]>
+  currentUserId?: string | null
+  canAdminCommentOnNotes?: boolean
+  canMentorAcknowledgeComments?: boolean
+  onNoteCommentsChanged?: () => void
+  adminCommentAuthorName?: string
+  initialOpenNoteId?: string | null
+  onDeepLinkConsumed?: () => void
 }) {
   const [filter, setFilter] = useState<NoteTypeFilter>("all")
   const [formOpen, setFormOpen] = useState(false)
@@ -64,12 +94,43 @@ export function MentorMentoringHistory({
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const [infoDialogNoteId, setInfoDialogNoteId] = useState<string | null>(null)
+  const [savedComments, setSavedComments] = useState<MentorNoteAdminComment[]>([])
+  const [deletedCommentIds, setDeletedCommentIds] = useState<string[]>([])
+  const mergedNoteAdminCommentsByNoteId = useMemo(
+    () =>
+      groupMentorNoteAdminCommentsByNoteId(
+        applyMentorNoteAdminCommentPatches(
+          flattenMentorNoteAdminComments(noteAdminCommentsByNoteId),
+          savedComments,
+          deletedCommentIds,
+        ),
+      ),
+    [deletedCommentIds, noteAdminCommentsByNoteId, savedComments],
+  )
+  const deepLinkedNoteId =
+    initialOpenNoteId && notes.some((note) => note.id === initialOpenNoteId)
+      ? initialOpenNoteId
+      : null
+  const missingDeepLinkedNote = Boolean(
+    initialOpenNoteId && !notes.some((note) => note.id === initialOpenNoteId),
+  )
+  useDeletedRecordNotice(missingDeepLinkedNote, onDeepLinkConsumed)
+  const openNoteId = infoDialogNoteId ?? deepLinkedNoteId
 
   const visible = useMemo(
     () => sortNotesNewestFirst(filterNotesByType(notes, filter)),
     [filter, notes],
   )
-  const shown = expanded ? visible : visible.slice(0, BOARD_PREVIEW_COUNT)
+  const shown = expanded || Boolean(deepLinkedNoteId) ? visible : visible.slice(0, BOARD_PREVIEW_COUNT)
+  const infoDialogNote = openNoteId ? notes.find((note) => note.id === openNoteId) ?? null : null
+  const infoDialogMentorLabel = infoDialogNote
+    ? mentoringRecordMentorLabel(infoDialogNote.mentor_id, {
+        authorNames,
+        authorName,
+        contextMentorId: mentorId,
+      })
+    : mentorDisplayName({})
 
   async function handleSave(values: MentorNoteFormValues) {
     setSaving(true)
@@ -124,7 +185,10 @@ export function MentorMentoringHistory({
   return (
     <section id={sectionId} className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <h3 className="text-lg font-semibold">{title}</h3>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-lg font-semibold">{title}</h3>
+          <MentoringRecordLegendHint entries={MENTORING_NOTE_LEGEND} heading="Note card icons" />
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <FilterSelect
             label="Category"
@@ -149,6 +213,7 @@ export function MentorMentoringHistory({
           ) : null}
         </div>
       </div>
+      <DeletedRecordOverlay message={missingDeepLinkedNote ? "Note has been deleted." : null} />
       {notice ? (
         <Alert>
           <AlertTitle>Saved</AlertTitle>
@@ -174,48 +239,56 @@ export function MentorMentoringHistory({
       ) : (
         <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {shown.map((note) => (
-            <Card key={note.id} className="flex min-h-56 flex-col sm:aspect-square">
-              <CardHeader className="gap-2">
-                <CardTitle className="line-clamp-2">{note.title || noteTypeLabel(note.note_type)}</CardTitle>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">{noteTypeLabel(note.note_type)}</Badge>
-                  <p className="text-xs text-muted-foreground">
-                    {authorNames
-                      ? formatUtcDateTime(note.created_at)
-                      : `${formatUtcDateTime(note.created_at)} · ${authorName || "Unknown mentor"}`}
-                  </p>
+          {shown.map((note) => {
+            const accent = noteRecordControlAccent(note.note_type)
+            return (
+            <MentoringRecordBoardCard
+              key={note.id}
+              title={note.title || noteTypeLabel(note.note_type)}
+              titleIcon={<NoteRecordTitleMark noteType={note.note_type} />}
+              headerClassName={noteRecordHeaderClass(note.note_type)}
+              infoButton={
+                <div className="flex items-center gap-0.5">
+                  <MentoringRecordCommentMark
+                    commentCount={(mergedNoteAdminCommentsByNoteId[note.id] ?? []).length}
+                    className={accent.iconClassName}
+                  />
+                  <MentoringRecordInfoButton
+                    active={openNoteId === note.id}
+                    highlight={mentoringRecordCommentHighlight(mergedNoteAdminCommentsByNoteId[note.id] ?? [], {
+                      pendingOnly: canMentorAcknowledgeComments,
+                    })}
+                    accent={accent}
+                    onClick={() => setInfoDialogNoteId(note.id)}
+                  />
                 </div>
-              </CardHeader>
-              <CardContent className="min-h-0 flex-1 overflow-y-auto">
-                <p className="whitespace-pre-wrap text-sm">{note.content}</p>
-                {authorNames ? (
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Given by: {authorNames[note.mentor_id] || "Unknown mentor"}
-                  </p>
-                ) : null}
-              </CardContent>
-              {canEdit ? (
-                <CardFooter className="mt-auto flex gap-2 bg-transparent">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditing(note)
-                      setFormError(null)
-                      setFormOpen(true)
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(note)}>
-                    Delete
-                  </Button>
-                </CardFooter>
-              ) : null}
-            </Card>
-          ))}
+              }
+              footer={
+                canEdit ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEditing(note)
+                        setFormError(null)
+                        setFormOpen(true)
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(note)}>
+                      Delete
+                    </Button>
+                  </>
+                ) : undefined
+              }
+            >
+              <p className="line-clamp-6 whitespace-pre-wrap text-sm">{note.content}</p>
+            </MentoringRecordBoardCard>
+            )
+          })}
         </div>
         {visible.length > BOARD_PREVIEW_COUNT ? (
           <Button type="button" variant="outline" onClick={() => setExpanded((current) => !current)}>
@@ -224,6 +297,36 @@ export function MentorMentoringHistory({
         ) : null}
         </div>
       )}
+      {infoDialogNote ? (
+        <MentoringRecordInfoDialog
+          open={openNoteId === infoDialogNote.id}
+          onOpenChange={(open) => {
+            if (!open) {
+              setInfoDialogNoteId(null)
+              onDeepLinkConsumed?.()
+            }
+          }}
+          note={infoDialogNote}
+          mentorLabel={infoDialogMentorLabel}
+          comments={mergedNoteAdminCommentsByNoteId[infoDialogNote.id] ?? []}
+          currentUserId={currentUserId}
+          canAdminComment={canAdminCommentOnNotes}
+          canMentorAcknowledge={
+            canMentorAcknowledgeComments &&
+            (!mentorId || infoDialogNote.mentor_id === mentorId)
+          }
+          composeAuthorName={adminCommentAuthorName}
+          onCommentSaved={(comment) => {
+            setSavedComments((current) => [...current.filter((item) => item.id !== comment.id), comment])
+            setDeletedCommentIds((current) => current.filter((id) => id !== comment.id))
+          }}
+          onCommentDeleted={(commentId) => {
+            setDeletedCommentIds((current) => (current.includes(commentId) ? current : [...current, commentId]))
+            setSavedComments((current) => current.filter((comment) => comment.id !== commentId))
+          }}
+          onChanged={onNoteCommentsChanged}
+        />
+      ) : null}
       <MentorNoteFormDialog
         open={formOpen}
         note={editing}

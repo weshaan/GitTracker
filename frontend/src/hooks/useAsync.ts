@@ -50,8 +50,8 @@ export function useAsync<T>(loader: () => Promise<T>, key: string): AsyncState<T
     data,
     error,
     reload: () => {
-      setStatus("loading")
       setError(null)
+      setStatus((current) => (current === "success" ? "success" : "loading"))
       setReloadToken((value) => value + 1)
     },
   }

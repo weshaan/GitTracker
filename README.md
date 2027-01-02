@@ -41,6 +41,7 @@ versions.md               Version index
 versions/version 1/       Version 1 notes, one file per commit
 versions/version 2/       Version 2 notes, one file per commit
 versions/version 3/       Version 3 notes, one file per commit
+versions/version 4/       Version 4 notes, one file per commit
 ```
 
 ## Prerequisites

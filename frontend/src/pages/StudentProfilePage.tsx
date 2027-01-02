@@ -28,6 +28,9 @@ import {
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/hooks/auth-context"
+import { useAdminComposeName } from "@/hooks/useAdminComposeName"
+import { useLiveMentorNoteAdminComments } from "@/hooks/useLiveMentorNoteAdminComments"
+import { useNotificationDeepLink } from "@/hooks/useNotificationDeepLink"
 import { useFilters } from "@/hooks/filter-context"
 import { useGsocMode } from "@/hooks/gsoc-mode-context"
 import { useAsync } from "@/hooks/useAsync"
@@ -46,9 +49,17 @@ import {
   studentReportCsv,
 } from "@/lib/reports"
 import { studentDisplayName, unwrapSyncState } from "@/lib/students"
+import {
+  groupMentorNoteAdminCommentsByGoalId,
+  groupMentorNoteAdminCommentsByNoteId,
+} from "@/lib/mentor-note-admin-comments"
+import { listAdmins } from "@/services/admins"
 import { listAdminStudentReviews } from "@/services/admin-student-reviews"
+import { listMentorNoteAdminComments } from "@/services/mentor-note-admin-comments"
 import { listGsocOrganizations } from "@/services/gsoc-organizations"
 import { listMentorStudentGoals, listMentorStudentNotes } from "@/services/mentor-mentoring"
+import { adminAuthorNames } from "@/lib/admin-author-names"
+import { mentorAuthorNames } from "@/lib/mentor-author-names"
 import { listMentors } from "@/services/mentors"
 import { listMentorOrganizationStudents, listStudentOrganizationActivity } from "@/services/organizations"
 import { listCohorts } from "@/services/cohorts"
@@ -97,6 +108,8 @@ export function StudentProfilePage({
   const { filters } = useFilters()
   const { gsocMode } = useGsocMode()
   const { mentor, user } = useAuth()
+  const adminCommentAuthorName = useAdminComposeName()
+  const { openNoteId, openGoalId, openReviewId, clearDeepLink } = useNotificationDeepLink()
   const [prFilter, setPrFilter] = useState<"all" | "open" | "merged" | "closed">("all")
   const [prPage, setPrPage] = useState(1)
   const [issuePage, setIssuePage] = useState(1)
@@ -134,7 +147,9 @@ export function StudentProfilePage({
       mentoringNotes,
       mentoringGoals,
       mentors,
+      admins,
       adminReviews,
+      noteAdminComments,
     ] = await Promise.all([
       listCohorts(),
       listStudents(),
@@ -190,7 +205,9 @@ export function StudentProfilePage({
       readOnly ? Promise.resolve([]) : listMentorStudentNotes({ studentId: student.id }),
       readOnly ? Promise.resolve([]) : listMentorStudentGoals({ studentId: student.id }),
       readOnly ? Promise.resolve([]) : listMentors(),
-      readOnly ? Promise.resolve([]) : listAdminStudentReviews({ studentId: student.id }),
+      readOnly ? Promise.resolve([]) : listAdmins(),
+      listAdminStudentReviews({ studentId: student.id }),
+      readOnly ? Promise.resolve([]) : listMentorNoteAdminComments({ studentId: student.id }),
     ])
 
     const rules = classification
@@ -221,10 +238,18 @@ export function StudentProfilePage({
       gsocOrganizations,
       mentoringNotes,
       mentoringGoals,
-      mentorNames: Object.fromEntries(mentors.map((item) => [item.id, item.full_name])),
+      mentorNames: mentorAuthorNames(mentors),
+      adminAuthorNames: adminAuthorNames(admins),
       adminReviews,
+      noteAdminComments,
     }
   }, `${studentId}-${readOnly}-${mentor?.id ?? ""}-${gsocMode}-${JSON.stringify(filters.dateRange)}-${filters.repositoryId}-${prFilter}-${prPage}-${issuePage}-${commitPage}-${reviewPage}`)
+  const liveNoteAdminComments = useLiveMentorNoteAdminComments(
+    state.data?.noteAdminComments,
+    readOnly ? null : studentId,
+  )
+  const noteAdminCommentsByNoteId = groupMentorNoteAdminCommentsByNoteId(liveNoteAdminComments)
+  const goalAdminCommentsByGoalId = groupMentorNoteAdminCommentsByGoalId(liveNoteAdminComments)
 
   if (state.status === "loading") {
     return (
@@ -373,12 +398,22 @@ export function StudentProfilePage({
             canEdit={false}
             authorNames={state.data.mentorNames}
             emptyDescription="This student has no goals from mentors yet."
+            goalAdminCommentsByGoalId={goalAdminCommentsByGoalId}
+            currentUserId={user?.id}
+            canAdminCommentOnGoals
+            adminCommentAuthorName={adminCommentAuthorName}
+            initialOpenGoalId={openGoalId}
+            onDeepLinkConsumed={clearDeepLink}
+            onGoalCommentsChanged={state.reload}
           />
           <AdminStudentReviews
             reviews={state.data.adminReviews}
             studentId={student.id}
             currentUserId={user?.id}
+            authorNames={state.data.adminAuthorNames}
             canEdit
+            initialOpenReviewId={openReviewId}
+            onDeepLinkConsumed={clearDeepLink}
             onChanged={state.reload}
           />
           <MentorMentoringHistory
@@ -388,9 +423,34 @@ export function StudentProfilePage({
             authorNames={state.data.mentorNames}
             title="Mentoring notes"
             emptyDescription="This student has no mentoring notes from mentors yet."
+            noteAdminCommentsByNoteId={noteAdminCommentsByNoteId}
+            currentUserId={user?.id}
+            canAdminCommentOnNotes
+            adminCommentAuthorName={adminCommentAuthorName}
+            initialOpenNoteId={openNoteId}
+            onDeepLinkConsumed={clearDeepLink}
+            onNoteCommentsChanged={state.reload}
           />
         </>
       )}
+
+      {readOnly ? (
+        <AdminStudentReviews
+          reviews={state.data.adminReviews}
+          studentId={student.id}
+          currentUserId={user?.id}
+          canEdit={false}
+          initialOpenReviewId={openReviewId}
+          onDeepLinkConsumed={clearDeepLink}
+          emptyDescription="No administrator remarks on this student yet."
+        />
+      ) : null}
+
+      {openReviewId && !state.data.adminReviews.some((review) => review.id === openReviewId) ? (
+        <p className="text-sm text-muted-foreground">
+          This remark is no longer available or you do not have access to it.
+        </p>
+      ) : null}
 
       <StudentOrganizationSummary
         rows={state.data.organizationActivity}
