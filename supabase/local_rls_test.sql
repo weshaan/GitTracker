@@ -2084,4 +2084,47 @@ END
 $$;
 RESET ROLE;
 
+SET ROLE anon;
+DO $$
+BEGIN
+  BEGIN
+    PERFORM 1 FROM public.slack_notify_config;
+    RAISE EXCEPTION 'anon was able to read slack_notify_config';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+  BEGIN
+    PERFORM 1 FROM public.slack_notification_deliveries;
+    RAISE EXCEPTION 'anon was able to read slack_notification_deliveries';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+DO $$
+BEGIN
+  BEGIN
+    PERFORM 1 FROM public.slack_notify_config;
+    RAISE EXCEPTION 'authenticated user was able to read slack_notify_config';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+  BEGIN
+    PERFORM 1 FROM public.slack_notification_deliveries;
+    RAISE EXCEPTION 'authenticated user was able to read slack_notification_deliveries';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END
+$$;
+RESET ROLE;
+
 SELECT 'rls checks passed' AS result;

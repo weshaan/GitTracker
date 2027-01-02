@@ -285,6 +285,32 @@ describe("RLS-protected data access", () => {
     expect(acknowledgementMigration).toContain("mentor_note_admin_comments_notify_acknowledged")
     expect(acknowledgementMigration).toContain("AFTER UPDATE OF acknowledged_at")
     expect(acknowledgementMigration).toContain("NEW.created_by")
+
+    const slackMigration = readFileSync(
+      path.join(repoRoot, "supabase/migrations/20270102180000_slack_notifications.sql"),
+      "utf8",
+    )
+    expect(slackMigration).toContain("CREATE TABLE public.slack_notification_deliveries")
+    expect(slackMigration).toContain("CREATE TABLE public.slack_notify_config")
+    expect(slackMigration).toContain("notification_events_dispatch_slack")
+    expect(slackMigration).toContain("AFTER INSERT ON public.notification_events")
+    expect(slackMigration).toContain("mentor_note_created")
+    expect(slackMigration).toContain("student_profile_remark_created")
+    expect(slackMigration).not.toContain("mentor_note_comment_acknowledged")
+    expect(slackMigration).toContain("REVOKE ALL ON TABLE public.slack_notify_config FROM anon, authenticated, PUBLIC")
+    expect(slackMigration).toContain(
+      "REVOKE ALL ON TABLE public.slack_notification_deliveries FROM anon, authenticated, PUBLIC",
+    )
+
+    const slackFunction = readFileSync(
+      path.join(repoRoot, "supabase/functions/slack-notify/index.ts"),
+      "utf8",
+    )
+    expect(slackFunction).toContain("SLACK_WEBHOOK_URL")
+    expect(slackFunction).toContain("SLACK_NOTIFY_SECRET")
+    expect(slackFunction).toContain("MENTORING NOTE")
+    expect(slackFunction).toContain("NOTE COMMENT")
+    expect(slackFunction).toContain("ADMIN REMARK")
   })
 
   it("makes organization assignments the source of truth for mentoring", () => {

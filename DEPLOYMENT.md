@@ -77,7 +77,30 @@ Deploy the mentor provisioning function after the mentors migrations are applied
 npx supabase functions deploy provision-mentor --remote=lyiuhlskkfeovzmgcltm --yes
 npx supabase functions deploy manage-admins --remote=lyiuhlskkfeovzmgcltm --yes
 npx supabase functions deploy mentor-google-calendar --remote=lyiuhlskkfeovzmgcltm --yes --no-verify-jwt
+npx supabase functions deploy slack-notify --remote=lyiuhlskkfeovzmgcltm --yes --no-verify-jwt
 ```
+
+Slack notifications reuse `notification_events`. After `20270102180000_slack_notifications.sql` is applied, set the Edge Function secrets and the server-only invoke config. Do not put the webhook in Vercel or any `VITE_` variable.
+
+The migration tries to enable `pg_net`. Hosted project `lyiuhlskkfeovzmgcltm` currently has `pg_net` available and not installed. If `net.http_post` is still missing after the migration, enable the `pg_net` extension, then continue.
+
+```bash
+npx supabase secrets set SLACK_WEBHOOK_URL=your-slack-webhook SLACK_NOTIFY_SECRET=your-long-random-secret GITTRACKER_APP_URL=https://algo-git-tracker.vercel.app --remote=lyiuhlskkfeovzmgcltm
+```
+
+Then store the same invoke secret and function URL in `slack_notify_config`. Use a hosted SQL query with write approval. Do not grant that table to `anon` or `authenticated`.
+
+```sql
+UPDATE public.slack_notify_config
+SET
+  function_url = 'https://lyiuhlskkfeovzmgcltm.supabase.co/functions/v1/slack-notify',
+  invoke_secret = 'your-long-random-secret',
+  updated_at = now()
+WHERE id = true;
+```
+
+Events created before that config row is filled are marked skipped and are not retried. Configure Slack before creating the test notes, goals, comments, and remarks.
+
 
 The calendar function must allow unauthenticated GET requests because Google redirects the OAuth callback to it. POST actions still verify the mentor JWT in the function.
 

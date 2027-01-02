@@ -2,3 +2,6 @@
 
 [functions.mentor-google-calendar]
 verify_jwt = false
+
+[functions.slack-notify]
+verify_jwt = false

@@ -2,7 +2,7 @@
 
 Each Git commit is one product version. Version 1 covers the tracker before mentor accounts. Version 2 starts with the first mentor commit. Version 3 starts with organization-centric mentoring. Version 4 starts with mentoring feedback and notifications.
 
-Current version: **4.1**
+Current version: **4.2**
 
 ## Version 1
 
@@ -48,5 +48,6 @@ Current version: **4.1**
 | Version | File | Commit | Date | Summary |
 | --- | --- | --- | --- | --- |
 | 4.1 | [4.1.md](<versions/version 4/4.1.md>) | uncommitted | 2027-01-02 | Administrator comments, notifications, and deleted-record notices |
+| 4.2 | [4.2.md](<versions/version 4/4.2.md>) | uncommitted | 2027-01-02 | Slack notifications for mentoring notes, goals, comments, and remarks |
 
-The next commit becomes 4.2.
+The next commit becomes 4.3.

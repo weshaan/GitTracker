@@ -5,7 +5,7 @@ import { APP_NAME, APP_TITLE, APP_VERSION } from "@/lib/app-version"
 describe("app version", () => {
   it("exposes the current product title", () => {
     expect(APP_NAME).toBe("GitTracker")
-    expect(APP_VERSION).toBe("4.1")
-    expect(APP_TITLE).toBe("GitTracker v4.1")
+    expect(APP_VERSION).toBe("4.2")
+    expect(APP_TITLE).toBe("GitTracker v4.2")
   })
 })

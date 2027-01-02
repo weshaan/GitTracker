@@ -154,6 +154,9 @@ versions/version 4/       Version 4 notes, one file per commit
 | `SYNC_OVERLAP_DAYS` | Optional sync/Actions variable | Incremental overlap window. Default `2` |
 | `GOOGLE_CLIENT_ID` | Supabase Edge Function secret | Google Calendar OAuth client ID. Never expose to the frontend |
 | `GOOGLE_CLIENT_SECRET` | Supabase Edge Function secret | Google Calendar OAuth client secret. Never expose to the frontend |
+| `SLACK_WEBHOOK_URL` | Supabase Edge Function secret | Slack incoming webhook. Never expose to the frontend |
+| `SLACK_NOTIFY_SECRET` | Supabase Edge Function secret | Shared secret used by the database trigger to call `slack-notify` |
+| `GITTRACKER_APP_URL` | Supabase Edge Function secret | Public GitTracker site URL used in Slack links |
 
 Frontend variables are public by design. RLS must protect every table.
 
